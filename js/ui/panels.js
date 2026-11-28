@@ -1,0 +1,355 @@
+/*
+ * panels.js — HTML for the three information tabs. Pure functions of the
+ * app state; event handling lives in main.js (delegated by data-* attributes).
+ */
+(function (root) {
+  'use strict';
+  const SGX = (root.SGX = root.SGX || {});
+  const M = SGX.math;
+  const F = SGX.fmt;
+  const G = SGX.geometry;
+
+
+  const swatch = (colour, n) => `<span class="op-badge" style="--c:${colour}">${n}</span>`;
+
+  /** Readable name of an operation's geometric element. */
+  function elementName(d) {
+    switch (d.kind) {
+      case 'identity': return 'Identity';
+      case 'translation': return 'Centring translation';
+      case 'inversion': return 'Inversion centre';
+      case 'rotation': return `${d.n}-fold rotation axis`;
+      case 'screw': return `${d.symbol} screw axis`;
+      case 'mirror': return 'Mirror plane';
+      case 'glide': return `<i>${d.glide}</i>-glide plane`;
+      default: return d.symbol;
+    }
+  }
+
+  function whereText(d) {
+    if (!d.location) return '';
+    const loc = G.locationText(d.location);
+    if (d.kind === 'inversion') return `at ${loc}`;
+    if (d.kind === 'mirror' || d.kind === 'glide') return `at ${loc}, ⊥ ${G.AXIS_NAME(d.dir)}`;
+    return `along ${loc}, ∥ ${G.AXIS_NAME(d.dir)}`;
+  }
+
+  // π set in a serif face: in the UI font it is easily read as "n"
+  const PI = '<span class="pi">π</span>';
+  /** "0kl: l = 2n; hkl: …" with italic indices. */
+  const condLine = (s) => s.split('; ').map((part) => {
+    const i = part.indexOf(': ');
+    return i < 0 ? F.condHTML(part) : `${F.hklHTML(part.slice(0, i))}: ${F.condHTML(part.slice(i + 2))}`;
+  }).join('; ');
+  const vecText = (w) => '(' + w.map((x) => M.fmtFrac(x)).join(', ') + ')';
+
+  // ----------------------------------------------------------- Operations
+
+  /**
+   * Symbol of an operation in the usual notation: symbol, glide or screw
+   * vector where needed, location — e.g. "2(0,½,0) ¼,y,¼", "n(½,0,½) x,¼,z",
+   * "c x,¼,z", "1̄ 0,0,0", "t(½,½,0)".
+   */
+  function opSymbolHTML(d) {
+    const v = (w) => '(' + w.map((x) => M.fmtFrac(x)).join(',') + ')';
+    const loc = d.location ? G.locationText(d.location).replace(/([xyz])/g, '<i>$1</i>') : '';
+    switch (d.kind) {
+      case 'identity': return '1';
+      case 'translation': return `<i>t</i>${v(d.intrinsic)}`;
+      case 'inversion': return `<span class="bar">1</span> ${loc}`;
+      case 'rotation': return `${d.n} ${loc}`;
+      case 'screw': return `${d.n}${v(d.intrinsic)} ${loc}`;
+      case 'mirror': return `<i>m</i> ${loc}`;
+      case 'glide': return 'abc'.includes(d.glide) ? `<i>${d.glide}</i> ${loc}` : `<i>${d.glide}</i>${v(d.intrinsic)} ${loc}`;
+      default: return F.esc(d.symbol + ' ' + G.locationText(d.location));
+    }
+  }
+
+  const isSelected = (st, oi, ci) => st.selOp === oi && (st.selCi == null || st.selCi === ci);
+
+  function opsHTML(st) {
+    const g = st.group;
+    const col = st.colours;
+    const centred = g.centringVectors.length > 1;
+    const sets = centred && st.opSet !== 'all' ? [st.opSet] : g.centringVectors.map((_, ci) => ci);
+
+    // one block per centring set, numbered (1)…(n) in every set
+    const blocks = sets.map((ci) => {
+      const cv = g.centringVectors[ci];
+      const cards = g.ops.map((op0, i) => {
+        const op = ci === 0 ? op0 : g.allOps.find((e) => e.oi === i && e.ci === ci).op;
+        const d = ci === 0 ? g.descr[i] : G.describe(op);
+        const key = `${i}|${ci}`;
+        const open = st.openOps.has(key);
+        const sel = st.selOp === i && st.selCi === ci;
+        const matrix = open ? `<div class="matrix" aria-label="Augmented matrix">${op.toMatrixRows().map((r, ri) =>
+          r.map((v, cj) => `<span class="${cj === 3 ? 'm-t' : ''}${ri === 3 ? ' m-last' : ''}">${v}</span>`).join('')).join('')}</div>
+          <p class="op-sentence">${F.esc(G.sentence(d))}</p>` : '';
+        return `<article class="op-card${sel ? ' is-sel' : ''}" style="--c:${col[i]}">
+          <button class="op-main" data-act="sel-op" data-i="${i}" data-ci="${ci}" aria-pressed="${sel}">
+            ${swatch(col[i], i + 1)}
+            <span class="op-sym">${opSymbolHTML(d)}</span>
+            <span class="op-trip">${F.fmtTriplet(op)}</span>
+            <span class="op-elem">${elementName(d)}</span>
+          </button>
+          <button class="op-more" data-act="toggle-op" data-key="${key}" aria-expanded="${open}" aria-label="Show matrix">${open ? 'Hide matrix' : 'Matrix'}</button>
+          ${matrix}
+        </article>`;
+      }).join('');
+      const title = `For (${cv.map((x) => M.fmtFrac(x)).join(',')})+ set`;
+      // the (0,0,0)+ set is always shown; the other sets fold away in the "All sets" view
+      const foldable = centred && ci > 0 && sets.length > 1;
+      if (!foldable) return `${centred ? `<h4 class="set-head">${title}</h4>` : ''}<div class="op-list">${cards}</div>`;
+      const open = st.openSets.has(ci);
+      return `<h4 class="set-head"><button class="set-toggle" data-act="toggle-set" data-ci="${ci}" aria-expanded="${open}">
+          <svg class="set-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 7.5 6 4 9.5"/></svg>${title}</button></h4>
+        ${open ? `<div class="op-list">${cards}</div>` : ''}`;
+    }).join('');
+
+    const setSeg = centred ? `<div class="seg set-seg">${['all', ...g.centringVectors.map((_, ci) => ci)].map((k) =>
+      `<button data-act="op-set" data-set="${k}" aria-pressed="${String(st.opSet) === String(k)}">${k === 'all' ? 'All sets'
+        : '(' + g.centringVectors[k].map((x) => M.fmtFrac(x)).join(',') + ')+'}</button>`).join('')}</div>` : '';
+    const cards = setSeg + blocks;
+
+    const centring = centred
+      ? `<p class="note">Each set is the list above combined with the centring translation in its heading; the numbers (1)…(${g.ops.length}) are the same in every set.</p>` : '';
+
+    // group table: row ∘ column
+    const n = g.ops.length;
+    const idx = (op) => g.ops.findIndex((o) => g._sameCoset(o, op));
+    let table = `<table class="cayley"><thead><tr><th class="corner">∘</th>${g.ops.map((_, j) => `<th>${swatch(col[j], j + 1)}</th>`).join('')}</tr></thead><tbody>`;
+    for (let i = 0; i < n; i++) {
+      table += `<tr><th>${swatch(col[i], i + 1)}</th>` + g.ops.map((_, j) => {
+        const k = idx(g.ops[i].compose(g.ops[j]));
+        return `<td>${swatch(col[k], k + 1)}</td>`;
+      }).join('') + '</tr>';
+    }
+    table += '</tbody></table>';
+
+    return `
+      <p class="lead">Tap an operation to see its symmetry element and where it sends atom 1.</p>
+      ${cards}
+      ${centring}
+      <details class="block">
+        <summary>Combining operations</summary>
+        <p class="note">Applying the column operation first and the row operation second gives the operation in the cell (modulo lattice translations${centred ? ' and centring' : ''}).</p>
+        ${table}
+      </details>
+      <details class="block">
+        <summary>SHELX instructions</summary>
+        <p class="note">LATT and SYMM lines for an .ins file in this setting.</p>
+        <pre class="code" id="shelx-cards">${F.esc(g.shelxCards())}</pre>
+        <button class="btn small" data-act="copy-shelx">Copy</button>
+      </details>`;
+  }
+
+  // ------------------------------------------------------------ Positions
+
+  function positionsHTML(st) {
+    const g = st.group;
+    const col = st.colours;
+    const p = st.atom;
+    const loc = g.locate(p);
+    const mult = g.multiplicity(p);
+    const site = g.siteSymbol(p);
+    const orbit = g.orbit(p);
+
+    const coordInputs = [0, 1, 2].map((i) => `
+      <label class="coord">
+        <span>${'xyz'[i]}</span>
+        <input type="number" inputmode="decimal" step="0.01" data-act="coord" data-i="${i}" value="${(+p[i].toFixed(4))}">
+        <input type="range" min="0" max="1" step="0.005" data-act="coord" data-i="${i}" value="${M.mod1(p[i])}">
+      </label>`).join('');
+
+    const issues = st.wyIssues;
+    const check = issues.length
+      ? `<p class="check bad">The Wyckoff table disagrees with the computed positions: ${issues.map(F.esc).join('; ')}</p>`
+      : `<p class="check ok">Letters and multiplicities agree with the special positions computed from the operations.</p>`;
+
+    // The coordinate inputs are rendered once; only #pos-live and #pos-wy are
+    // refreshed while the atom moves, so a slider is never replaced mid-drag.
+    void loc; void mult; void site; void orbit;
+    return `
+      <section class="block atom-card">
+        <h3>Atom 1</h3>
+        <div class="coords">${coordInputs}</div>
+        <div id="pos-live">${positionsLiveHTML(st)}</div>
+      </section>
+      <section class="block">
+        <h3>Wyckoff positions</h3>
+        <p class="note">Tap a position to put atom 1 there. Tapping the general position brings back the last general position you used.</p>
+        ${g.centringVectors.length > 1 ? `<p class="note">Coordinates ${g.centringVectors.map((c) => '(' + c.map((x) => M.fmtFrac(x)).join(',') + ')+').join(' ')} — add each centring vector to every listed position.</p>` : ''}
+        <div class="wy-list" id="pos-wy">${wyckoffRowsHTML(st)}</div>
+        ${check}
+      </section>`;
+  }
+
+  /** Site status and the list of equivalent positions for the current atom. */
+  function positionsLiveHTML(st) {
+    const g = st.group;
+    const col = st.colours;
+    const p = st.atom;
+    const loc = g.locate(p);
+    const mult = g.multiplicity(p);
+    const site = g.siteSymbol(p);
+    const orbit = g.orbit(p);
+    const status = loc
+      ? `<div class="site-line"><span class="wy-big">${loc.wyckoff.mult}${loc.wyckoff.letter}</span>
+          <span>${loc.wyckoff.dof === 3 ? 'General position' : 'Special position'} · multiplicity ${mult} · site symmetry <b>${F.pgHTML(site)}</b></span></div>`
+      : '';
+    // two columns: the operation applied as written (may leave the cell) and
+    // the same point moved back into the cell, i.e. each coordinate mod 1
+    const xyz = (v) => v.map((x) => F.fmtNum(Math.abs(x) < 5e-7 ? 0 : x)).join('<span class="comma">,</span> ');
+    // centred groups: one block per centring set, each headed by its translation
+    const centred = g.centringVectors.length > 1;
+    let lastCi = null;
+    const eq = orbit.map((o) => {
+      let setHead = '';
+      if (centred && o.ci !== lastCi) {
+        const cv = g.centringVectors[o.ci].map((x) => M.fmtFrac(x)).join(',');
+        setHead = `<li class="eq-set"><span>(${cv})+</span><span>${o.ci === 0 ? 'the operations as listed' : `operations followed by the centring translation <i>t</i>(${cv})`}</span></li>`;
+        lastCi = o.ci;
+      }
+      const ops = [o.oi, ...o.also.map((a) => a.oi)];
+      const entry = g.allOps.find((e) => e.oi === o.oi && e.ci === o.ci);
+      const raw = entry.op.apply(p);
+      const moved = raw.some((x, i) => Math.abs(x - o.pos[i]) > 1e-6);
+      const keys = [[o.oi, o.ci], ...o.also.map((a) => [a.oi, a.ci])];
+      return `${setHead}<li class="${keys.some(([oi, ci]) => isSelected(st, oi, ci)) ? 'is-sel' : ''}">
+        <span class="eq-ops">${ops.map((k) => swatch(col[k], k + 1)).join('')}</span>
+        <span class="eq-xyz">${xyz(raw)}</span>
+        <span class="eq-xyz${moved ? '' : ' same'}">${xyz(o.pos)}</span></li>`;
+    }).join('');
+    const head = `<li class="eq-head"><span></span><span>From the operation</span><span>In the cell (mod 1)</span></li>`;
+    const merged = orbit.some((o) => o.also.length)
+      ? `<p class="note">On this site several operations produce the same point, so only ${orbit.length} distinct atoms remain.</p>` : '';
+    return `${status}<ol class="eq-list">${head}${eq}</ol>${merged}`;
+  }
+
+  /** Wyckoff position buttons; the one holding the atom is marked. */
+  function wyckoffRowsHTML(st) {
+    const g = st.group;
+    const loc = g.locate(st.atom);
+    return [...g.wyckoff].reverse().map((w) => {
+      const sc = st.special[w.letter];
+      const here = loc && loc.wyckoff === w;
+      return `<button class="wy-row${here ? ' is-here' : ''}" data-act="place" data-letter="${w.letter}" aria-pressed="${!!here}">
+        <span class="wy-big">${w.mult}${w.letter}</span>
+        <span class="wy-site">${F.pgHTML(w.site)}</span>
+        <span class="wy-coords">${w.coords.map((c) => `<span class="trip">${F.fmtTriplet(c.map)}</span>`).join('')}</span>
+        <span class="wy-cond">${sc.none ? 'no extra reflection conditions' : `extra: ${condLine(sc.text)}`}</span>
+      </button>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------- Reflections
+
+  function conditionsHTML(st) {
+    const g = st.group;
+    const gen = st.general;
+    const rows = gen.length ? gen.map((r) => `
+      <li class="${r.impliedBy ? 'implied' : ''}">
+        <span class="cls">${F.hklHTML(r.cls)}</span>
+        <span class="cond">${F.condHTML(r.text)}</span>
+        <span class="why">${r.conds.map((c) => c.sources.map((s) =>
+          `<span class="why-chip">${F.causeIcon(s.type)}${s.type === 'centring' ? `<i>${g.setting.centring}</i> centring` : s.symbol}</span>`).join('')).join('')}
+          ${r.impliedBy ? `<span class="follows">follows from ${F.hklHTML(r.impliedBy)}</span>` : ''}</span>
+      </li>`).join('') : '<li class="none">No general conditions — every reflection can occur.</li>';
+
+    // special positions, grouped when the text is identical
+    const groups = [];
+    [...g.wyckoff].filter((w) => w.dof < 3).forEach((w) => {
+      const sc = st.special[w.letter];
+      const gi = groups.find((x) => x.text === sc.text);
+      if (gi) gi.ws.push(w); else groups.push({ text: sc.text, none: sc.none, ws: [w] });
+    });
+    const here = g.locate(st.atom);
+    const spec = groups.map((gr) => `
+      <li class="${here && gr.ws.includes(here.wyckoff) ? 'is-here' : ''}">
+        <span class="cls">${gr.ws.map((w) => `${w.mult}${w.letter}`).join(', ')}</span>
+        <span class="cond">${gr.none ? 'no extra conditions' : condLine(gr.text)}</span>
+      </li>`).join('');
+
+    return `
+      <section class="block">
+        <h3>Reflection conditions</h3>
+        <p class="note">Reflections violating a condition are systematically absent for every structure in this group.</p>
+        <ul class="cond-list">${rows}</ul>
+        <h4>Only for atoms on special positions</h4>
+        <ul class="cond-list special">${spec}</ul>
+      </section>`;
+  }
+
+  function reflectionsHTML(st) {
+    const r = st.refl;
+    const IDXN = ['h', 'k', 'l'];
+    const layerBtns = [1, 2, 0].map((f) => {
+      const lbl = [0, 1, 2].map((i) => (i === f ? 'n' : IDXN[i])).join('');
+      return `<button data-act="layer" data-fixed="${f}" aria-pressed="${r.fixed === f}">${F.hklHTML(lbl)}</button>`;
+    }).join('');
+    return `
+      ${conditionsHTML(st)}
+      <section class="block">
+        <h3>Reciprocal lattice layer</h3>
+        <div class="layer-bar">
+          <div class="seg">${layerBtns}</div>
+          <label class="layer-n">n = <button class="step" data-act="layer-n" data-d="-1" aria-label="Previous layer">−</button>
+            <output>${r.value}</output>
+            <button class="step" data-act="layer-n" data-d="1" aria-label="Next layer">+</button></label>
+          <label class="chk"><input type="checkbox" role="switch" data-act="sizes" ${r.sizes ? 'checked' : ''}> Spot size from atom 1</label>
+        </div>
+        <div class="rl-wrap"><svg id="rl-grid" class="rl" role="img" aria-label="Reflections in the selected layer"></svg></div>
+        <div class="rl-legend">
+          <span>${F.causeIcon('centring')} centring</span>
+          <span>${F.causeIcon('screw')} screw axis</span>
+          <span>${F.causeIcon('glide')} glide plane</span>
+          <span><svg width="14" height="14" viewBox="0 0 14 14" class="cause-icon"><circle cx="7" cy="7" r="4.5" class="lg-zero"/></svg> zero for this atom only</span>
+          <span class="muted">Index grid, not to scale.</span>
+        </div>
+      </section>
+      <section class="block" id="refl-detail">${reflectionDetailHTML(st)}</section>`;
+  }
+
+  function reflectionDetailHTML(st) {
+    const h = st.refl.sel;
+    if (!h) return '<p class="note">Tap a reflection to see why it is present or absent.</p>';
+    const g = st.group;
+    const causes = g.absenceCauses(h);
+    const orbit = g.orbit(st.atom);
+    const ph = SGX.reciprocal.phasor(h, orbit, st.colours);
+    const hText = `<span class="hkl-big">${h.map((v) => (v < 0 ? `<span class="bar">${-v}</span>` : v)).join(' ')}</span>`;
+    let verdict;
+    if (causes.length) {
+      const centred = g.centringVectors.length > 1;
+      const setText = (ci) => '(' + g.centringVectors[ci].map((x) => M.fmtFrac(x)).join(',') + ')+';
+      const items = causes.map((c) => {
+        const d = c.d;
+        const phase = M.fmtFrac(M.mod1(M.dot(h, d.op.t)));
+        const what = c.type === 'centring'
+          ? `<i>${g.setting.centring}</i> centring ${opSymbolHTML(d)}`
+          : `${elementName(d)} ${opSymbolHTML(d)}, operation (${c.oi + 1})${centred ? ` of the ${setText(c.ci)} set` : ''}`;
+        return `<li>${F.causeIcon(c.type)} ${what} — phase 2${PI}·${phase}</li>`;
+      }).join('');
+      verdict = `<p><b>Systematically absent.</b> ${causes.length > 1 ? 'Each of these operations' : 'This operation'} leaves the indices unchanged but adds a phase of ${PI} (half a turn), so the contributions cancel in pairs:</p>
+        <ul class="cause-list">${items}</ul>`;
+    } else if (ph.amp < 1e-6) {
+      verdict = `<p><b>Zero for this atom, but not systematic.</b> With atom 1 at its current site the arrows cancel; move it to a general position and the reflection returns.</p>`;
+    } else {
+      verdict = `<p><b>Allowed.</b> |F| = ${ph.amp.toFixed(2)} of a possible ${orbit.length} for one atom per image.</p>`;
+    }
+    return `
+      <h3>Reflection ${hText}</h3>
+      ${verdict}
+      <div class="phasor-row">
+        <svg class="phasor" viewBox="${ph.viewBox}" role="img" aria-label="Phasor sum">${ph.svg}</svg>
+        <div class="phasor-text">
+          <p class="formula">F(<i>hkl</i>) = Σ<sub>j</sub> exp[2${PI}<i>i</i>(<i>hx<sub>j</sub></i> + <i>ky<sub>j</sub></i> + <i>lz<sub>j</sub></i>)]</p>
+          <p class="note">Each coloured arrow is one atom image (unit length, angle 2${PI}<b>h</b>·<b>r</b>). The thick arrow is their sum. Drag the atom in the cell and watch it change.</p>
+          <ul class="ph-list">${orbit.map((o) => `<li>${swatch(st.colours[o.oi], o.oi + 1)} φ = ${(((M.dot(h, o.pos) % 1) + 1) % 1 * 360).toFixed(0)}°</li>`).join('')}</ul>
+        </div>
+      </div>`;
+  }
+
+  SGX.panels = { condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
+
+})(typeof window !== 'undefined' ? window : globalThis);

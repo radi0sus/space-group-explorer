@@ -1,0 +1,568 @@
+/*
+ * group.js — a space group built from generators.
+ *
+ * Everything shown in the app is derived here from the generators and the
+ * lattice centring: coset representatives, orbits, site symmetry, symmetry
+ * elements inside the cell, Wyckoff positions (computed, then matched to the
+ * conventional letters from the data table) and reflection conditions.
+ */
+(function (root) {
+  'use strict';
+  const SGX = (root.SGX = root.SGX || {});
+  const M = SGX.math;
+  const { SymOp, geometry: G } = SGX;
+
+  const CENTRING = {
+    P: [],
+    A: [[0, 0.5, 0.5]],
+    B: [[0.5, 0, 0.5]],
+    C: [[0.5, 0.5, 0]],
+    I: [[0.5, 0.5, 0.5]],
+    F: [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]],
+  };
+
+  // Miller-index classes used for reflection conditions; `free` lists the
+  // indices that may be non-zero, `parents` the classes that contain it.
+  const CLASSES = [
+    { id: 'hkl', free: [0, 1, 2], parents: [] },
+    { id: '0kl', free: [1, 2], parents: ['hkl'] },
+    { id: 'h0l', free: [0, 2], parents: ['hkl'] },
+    { id: 'hk0', free: [0, 1], parents: ['hkl'] },
+    { id: 'h00', free: [0], parents: ['hk0', 'h0l'] },
+    { id: '0k0', free: [1], parents: ['hk0', '0kl'] },
+    { id: '00l', free: [2], parents: ['h0l', '0kl'] },
+  ];
+  const HKL = ['h', 'k', 'l'];
+  const GRID = 8; // index range used when testing conditions numerically
+
+  const SHIFTS = [];
+  for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) SHIFTS.push([a, b, c]);
+
+  class SpaceGroup {
+    /**
+     * @param {object} info   entry from the catalogue (number, system, ...)
+     * @param {object} setting  { id, symbol, full, centring, generators, wyckoff, uniqueAxis }
+     */
+    constructor(info, setting) {
+      this.info = info;
+      this.setting = setting;
+      this.system = info.system;
+      this.centringVectors = [[0, 0, 0], ...(CENTRING[setting.centring] || [])];
+      this.ops = this._generate(setting.generators.map((g) => SymOp.parse(g)));
+      this.descr = this.ops.map((op) => G.describe(op));
+      this.order = this.ops.length * this.centringVectors.length;
+      this.allOps = [];
+      this.centringVectors.forEach((c, ci) =>
+        this.ops.forEach((op, oi) => this.allOps.push({ op: op.compose(SymOp.translation(c)).reduced(), oi, ci })));
+      this.centrosymmetric = this.ops.some((o) => G.rotationType(o.R) === -1);
+      this._buildWyckoff();
+    }
+
+    /** Closure of the generators modulo the lattice (and modulo centring). */
+    _generate(gens) {
+      const list = [SymOp.identity()];
+      const inList = (op) => list.some((o) => this._sameCoset(o, op));
+      let added = true;
+      // breadth-first: products in the order generators are given
+      for (const g of gens) if (!inList(g.reduced())) list.push(g.reduced());
+      while (added) {
+        added = false;
+        const snapshot = list.slice();
+        for (const a of snapshot) for (const b of snapshot) {
+          const p = a.compose(b).reduced();
+          if (!inList(p)) { list.push(p); added = true; }
+          if (list.length > 192) throw new Error('Group generation did not close');
+        }
+      }
+      return list;
+    }
+
+    /** Equal modulo the lattice including centring translations. */
+    _sameCoset(a, b) {
+      if (!M.matEq(a.R, b.R)) return false;
+      return this.centringVectors.some((c) => a.t.every((x, i) => M.isInt(x - b.t[i] - c[i])));
+    }
+
+    // ------------------------------------------------------------------ orbits
+
+    /** Distinct images of p in the unit cell [0,1)³, each tagged with the op that made it. */
+    orbit(p) {
+      const out = [];
+      this.allOps.forEach(({ op, oi, ci }) => {
+        const q = op.apply(p).map(M.mod1);
+        const dup = out.find((o) => o.pos.every((x, i) => M.isInt(x - q[i], 1e-5)));
+        if (dup) dup.also.push({ oi, ci });
+        else out.push({ pos: q, oi, ci, det: op.det(), also: [] });
+      });
+      return out;
+    }
+
+    /** Operations (with a lattice shift) that leave p fixed. */
+    siteOps(p) {
+      const res = [];
+      this.allOps.forEach((e) => {
+        const q = e.op.apply(p);
+        const d = M.sub(q, p);
+        if (d.every((x) => M.isInt(x, 1e-5))) {
+          res.push({ ...e, fixed: e.op.shifted(d.map((x) => -Math.round(x))) });
+        }
+      });
+      return res;
+    }
+
+    multiplicity(p) {
+      return this.order / this.siteOps(p).length;
+    }
+
+    /**
+     * Oriented site-symmetry symbol. Monoclinic: one position (unique axis);
+     * orthorhombic: three positions a, b, c with '.' for "nothing here".
+     */
+    siteSymbol(p) {
+      const descr = this.siteOps(p).map((s) => G.describe(s.fixed));
+      const hasInv = descr.some((d) => d.kind === 'inversion');
+      if (descr.length === 1) return '1';
+      const dirs = this.system === 'orthorhombic' ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        : this.system === 'monoclinic' ? [this.uniqueAxisVector()] : [];
+      const parts = dirs.map((v) => {
+        const rot = descr.some((d) => d.kind === 'rotation' && d.n === 2 && M.vecEq(d.dir, v));
+        const mir = descr.some((d) => d.kind === 'mirror' && M.vecEq(d.dir, v));
+        if (rot && mir) return '2/m';
+        if (rot) return '2';
+        if (mir) return 'm';
+        return '.';
+      });
+      if (parts.every((x) => x === '.')) return hasInv ? '−1' : '1';
+      if (this.system === 'monoclinic') return parts[0];
+      if (parts.every((x) => x !== '.' && x.length === 1)) return parts.join('');
+      if (parts.every((x) => x === '2/m')) return 'mmm';
+      // oriented symbols as in the tables: "..2", ".m.", but "2/m . ." with spaces
+      return parts.some((x) => x.length > 1) ? parts.join(' ') : parts.join('');
+    }
+
+    uniqueAxisVector() {
+      return { a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, 1] }[this.setting.uniqueAxis || 'b'];
+    }
+
+    // ---------------------------------------------------------------- Wyckoff
+
+    /**
+     * Wyckoff positions: the data table supplies only the conventional letter
+     * and one representative triplet per position. Multiplicity, site symmetry,
+     * the coordinate list and the extra reflection conditions are computed.
+     */
+    _buildWyckoff() {
+      const rand = M.rng(1234);
+      this.wyckoff = this.setting.wyckoff.map((w) => {
+        const rep = SymOp.parse(w.rep); // affine map params → coords
+        const params = [0, 1, 2].filter((j) => rep.R.some((r) => Math.abs(r[j]) > M.EPS));
+        const generic = rep.apply([0.1 + 0.3 * rand(), 0.1 + 0.3 * rand(), 0.1 + 0.3 * rand()]);
+        const members = [];
+        this.allOps.forEach(({ op, oi, ci }) => {
+          const m = op.compose(rep);
+          const red = new SymOp(m.R, m.t.map(M.mod1));
+          if (!members.some((x) => this._sameAffineSet(x.map, red))) members.push({ map: red, oi, ci });
+        });
+        return {
+          letter: w.letter,
+          rep,
+          params,
+          dof: params.length,
+          mult: this.multiplicity(generic),
+          site: this.siteSymbol(generic),
+          members,
+          // the listed coordinates exclude centring copies (shown as "+ (…)")
+          // listed coordinates: one per coset of the centring translations
+          // (shown as "(0,0,0)+ (½,½,0)+ …"), operations without centring first
+          coords: members.filter((m) => m.ci === 0).reduce((acc, m) => {
+            if (!acc.some((c) => this._sameAffineSetModCentring(c.map, m.map))) acc.push(m);
+            return acc;
+          }, []),
+          tableMult: w.mult,
+        };
+      });
+      this.wyckoff.sort((a, b) => a.letter.localeCompare(b.letter));
+    }
+
+    /** Two parametric triplets describe the same point set (mod lattice)? */
+    _sameAffineSet(a, b) {
+      // Same linear part up to re-parametrisation is not needed for the
+      // conventional representatives; compare directly modulo the lattice.
+      return M.matEq(a.R, b.R) && a.t.every((x, i) => M.isInt(x - b.t[i]));
+    }
+
+    _sameAffineSetModCentring(a, b) {
+      return M.matEq(a.R, b.R) && this.centringVectors.some((c) => a.t.every((x, i) => M.isInt(x - b.t[i] - c[i])));
+    }
+
+    /** Which Wyckoff position does p lie on? Highest site symmetry wins. */
+    locate(p) {
+      const sorted = [...this.wyckoff].sort((a, b) => a.mult - b.mult);
+      for (const w of sorted) {
+        for (const m of w.members) {
+          const hit = this._onAffine(m.map, p);
+          if (hit) return { wyckoff: w, member: m, params: hit.u };
+        }
+      }
+      return null;
+    }
+
+    /** Least-squares fit of p onto the affine set map(u) + L; returns {u, q, dist} if on it. */
+    _onAffine(map, p, tol = 1e-5) {
+      const best = this._nearestOnAffine(map, p);
+      return best && best.dist < tol ? best : null;
+    }
+
+    _nearestOnAffine(map, p) {
+      const cols = [0, 1, 2].filter((j) => map.R.some((r) => Math.abs(r[j]) > M.EPS));
+      let best = null;
+      for (const L of SHIFTS) {
+        const target = M.sub(M.sub(p, map.t), L);
+        let u = [0, 0, 0];
+        if (cols.length) {
+          // normal equations for the free columns
+          const A = cols.map((j) => cols.map((k) => [0, 1, 2].reduce((s, i) => s + map.R[i][j] * map.R[i][k], 0)));
+          const b = cols.map((j) => [0, 1, 2].reduce((s, i) => s + map.R[i][j] * target[i], 0));
+          const sol = M.solveAffine(A, b);
+          if (sol) cols.forEach((j, idx) => (u[j] = sol.x0[idx]));
+        }
+        const q = M.add(map.apply(u), L);
+        const dist = Math.hypot(...M.sub(q, p));
+        if (!best || dist < best.dist) best = { u, q, dist };
+      }
+      return best;
+    }
+
+    /**
+     * Snap p onto the nearest special position if closer than tol (fractional).
+     * Returns { p, wyckoff } or null.
+     */
+    snap(p, tol = 0.035) {
+      let best = null;
+      for (const w of this.wyckoff) {
+        if (w.dof === 3) continue;
+        for (const m of w.members) {
+          const r = this._nearestOnAffine(m.map, p);
+          if (r.dist < tol && (!best || r.dist < best.dist - 1e-9 || (Math.abs(r.dist - best.dist) < 1e-9 && w.mult < best.w.mult))) {
+            best = { ...r, w };
+          }
+        }
+      }
+      return best ? { p: best.q, wyckoff: best.w } : null;
+    }
+
+    /**
+     * Cross-check the conventional Wyckoff table against computed special
+     * positions. Returns a list of human-readable problems (empty = all good).
+     */
+    verifyWyckoff() {
+      const issues = [];
+      this.wyckoff.forEach((w) => {
+        if (w.mult !== w.tableMult) issues.push(`${w.mult}${w.letter}: table says multiplicity ${w.tableMult}, computed ${w.mult}`);
+      });
+      const general = this.wyckoff.filter((w) => w.dof === 3);
+      if (general.length !== 1 || general[0].mult !== this.order) issues.push('General position missing or wrong');
+
+      // Sample fixed-point sets of every operation and of pairs of operations.
+      const rand = M.rng(99);
+      const fixedSets = [];
+      this.allOps.forEach(({ op }) => {
+        if (op.isIdentityLinear()) return;
+        SHIFTS.forEach((L) => {
+          const o = op.shifted(L);
+          const RI = o.R.map((r, i) => r.map((x, j) => x - (i === j ? 1 : 0)));
+          const s = M.solveAffine(RI, M.scale(o.t, -1));
+          if (s) fixedSets.push(s);
+        });
+      });
+      const pointOn = (s) => {
+        let p = s.x0.slice();
+        s.basis.forEach((b) => (p = M.add(p, M.scale(b, 0.13 + 0.5 * rand()))));
+        return p;
+      };
+      const samples = fixedSets.map(pointOn);
+      // pairwise intersections give points of higher site symmetry
+      for (let i = 0; i < fixedSets.length; i++) for (let j = i + 1; j < fixedSets.length; j++) {
+        const a = fixedSets[i], b = fixedSets[j];
+        if (!a.basis.length && !b.basis.length) continue;
+        // a.x0 + A u = b.x0 + B v
+        const cols = [...a.basis, ...b.basis.map((v) => M.scale(v, -1))];
+        if (!cols.length) continue;
+        const A = [0, 1, 2].map((r) => cols.map((c) => c[r]));
+        const s = M.solveAffine(A, M.sub(b.x0, a.x0));
+        if (!s) continue;
+        let p = a.x0.slice();
+        a.basis.forEach((v, k) => (p = M.add(p, M.scale(v, s.x0[k] + s.basis.reduce((acc, bv) => acc + bv[k] * 0.37, 0)))));
+        samples.push(p);
+      }
+      const seen = new Set();
+      samples.forEach((p) => {
+        const mult = this.multiplicity(p);
+        const loc = this.locate(p);
+        const key = p.map((x) => M.mod1(x).toFixed(3)).join(',');
+        if (seen.has(key)) return;
+        seen.add(key);
+        if (!loc) issues.push(`Special point ${key} (mult ${mult}) not covered by the table`);
+        else if (loc.wyckoff.mult !== mult) issues.push(`Point ${key}: located on ${loc.wyckoff.mult}${loc.wyckoff.letter}, but multiplicity is ${mult}`);
+      });
+      return issues;
+    }
+
+    // -------------------------------------------------- symmetry elements
+
+    /**
+     * All symmetry elements intersecting the unit cell [0,1]³. Each entry:
+     * { d (description), oi, ci, key }. Duplicates (same element produced by
+     * different lattice shifts) are merged; for planes carrying several glide
+     * vectors the shortest one is kept.
+     */
+    elementsInCell() {
+      const els = new Map();
+      const inCell = (v) => v >= -1e-6 && v <= 1 + 1e-6;
+      const ranges = [-2, -1, 0, 1, 2];
+      this.allOps.forEach(({ op, oi, ci }) => {
+        if (op.isIdentityLinear()) return;
+        for (const a of ranges) for (const b of ranges) for (const c of ranges) {
+          const d = G.describe(op.shifted([a, b, c]));
+          const loc = d.location;
+          if (!loc) continue;
+          if (!this._locHitsCell(loc, inCell)) continue;
+          const key = d.kind + '|' + this._locKey(loc) + '|' + (d.kind === 'inversion' ? '' : d.dir.join(''));
+          const prev = els.get(key);
+          const len = Math.hypot(...d.intrinsic);
+          if (!prev || len < prev.len - 1e-9) els.set(key, { d, oi, ci, key, len });
+        }
+      });
+      // a plane carrying a mirror also absorbs glides on the same plane
+      return [...els.values()];
+    }
+
+    _locHitsCell(loc, inCell) {
+      const { x0, basis } = loc;
+      if (!basis.length) return x0.every(inCell);
+      // free coordinates can be chosen inside the cell; fixed ones must be in range
+      const free = new Set(basis.map((b) => b.findIndex((v) => Math.abs(v) > M.EPS)));
+      // only axis-aligned elements are needed up to orthorhombic
+      if (basis.some((b) => b.filter((v) => Math.abs(v) > M.EPS).length !== 1)) return false;
+      return x0.every((v, i) => free.has(i) || inCell(v));
+    }
+
+    _locKey(loc) {
+      const free = new Set(loc.basis.map((b) => b.findIndex((v) => Math.abs(v) > M.EPS)));
+      return loc.x0.map((v, i) => (free.has(i) ? '*' : v.toFixed(4))).join(',');
+    }
+
+    // ------------------------------------------------ reflection conditions
+
+    /** Systematic absence test for one reflection. Returns list of causes (empty = allowed). */
+    absenceCauses(h) {
+      const causes = [];
+      this.allOps.forEach(({ op, oi, ci }) => {
+        const hR = M.vecMat(h, op.R);
+        if (!M.vecEq(hR, h)) return;
+        const ph = M.dot(h, op.t);
+        if (M.isInt(ph)) return;
+        const d = G.describe(op);
+        const type = d.kind === 'translation' ? 'centring' : d.kind === 'screw' ? 'screw' : d.kind === 'glide' ? 'glide' : 'other';
+        if (!causes.some((c) => c.type === type && c.symbol === d.symbol)) causes.push({ type, oi, ci, symbol: d.symbol, d });
+      });
+      // order as in the tables: integral (centring) before zonal (glide) before serial (screw)
+      const rank = { centring: 0, glide: 1, screw: 2, other: 3 };
+      return causes.sort((a, b) => rank[a.type] - rank[b.type]);
+    }
+
+    isAllowed(h) {
+      return this.absenceCauses(h).length === 0;
+    }
+
+    /** Structure factor of unit atoms at the given positions. Returns {re, im}. */
+    static structureFactor(h, positions) {
+      let re = 0, im = 0;
+      positions.forEach((r) => {
+        const phi = 2 * Math.PI * M.dot(h, r);
+        re += Math.cos(phi);
+        im += Math.sin(phi);
+      });
+      return { re, im };
+    }
+
+    /**
+     * General reflection conditions, per index class. Each class gets a
+     * minimal list of conditions such as "l = 2n", each attributed to the
+     * symmetry that causes it, and a flag if it simply follows from a parent class.
+     */
+    generalConditions() {
+      const res = [];
+      const condsOf = {};
+      CLASSES.forEach((cls) => {
+        // Conditions of a class are read off its *general* members (all free
+        // indices non-zero); sub-classes such as 0k0 are listed separately.
+        const all = classPoints(cls);
+        const pts = all.filter((h) => cls.free.every((i) => h[i] !== 0));
+        const allowed = new Set(pts.filter((h) => this.isAllowed(h)).map(keyH));
+        if (allowed.size === pts.length) return;
+        const conds = fitConditions(cls, pts, allowed) || [];
+        condsOf[cls.id] = conds;
+        // attribution: an operation causes condition C if everything it forbids
+        // in this class, C forbids as well
+        const forb = this.allOps.map((e) => {
+          const d = G.describe(e.op);
+          const type = d.kind === 'translation' ? 'centring' : d.kind === 'screw' ? 'screw' : d.kind === 'glide' ? 'glide' : 'other';
+          const f = pts.filter((h) => M.vecEq(M.vecMat(h, e.op.R), h) && !M.isInt(M.dot(h, e.op.t)));
+          return { ...e, d, type, f };
+        }).filter((x) => x.f.length);
+        conds.forEach((c) => {
+          let src = forb.filter((x) => x.f.every((h) => !c.test(h)));
+          if (!src.length) src = forb.filter((x) => x.f.some((h) => !c.test(h)));
+          c.causes = [...new Set(src.map((x) => x.type))];
+          c.sources = [];
+          src.forEach((x) => { if (!c.sources.some((s) => s.symbol === x.d.symbol && s.type === x.type)) c.sources.push({ symbol: x.d.symbol, type: x.type, oi: x.oi, ci: x.ci }); });
+        });
+        // implied: a parent's conditions, applied to this class, already give it
+        const implied = cls.parents.find((pid) => condsOf[pid] &&
+          pts.every((h) => condsOf[pid].every((c) => c.test(h)) === allowed.has(keyH(h))));
+        res.push({ cls: cls.id, conds, impliedBy: implied || null, text: condText(cls, conds) });
+      });
+      return res;
+    }
+
+    /**
+     * Extra conditions that hold only when all atoms sit on Wyckoff position w.
+     * Computed from structure factors of the position's orbit with random free parameters.
+     */
+    specialConditions(w) {
+      // Reflections that vanish only when all atoms sit on w. Tested class by
+      // class (hkl, 0kl, h0l, …) on the general members of each class; a class
+      // is listed only if its extra absences do not already follow from the
+      // extra conditions found for a parent class.
+      const rand = M.rng(7 + w.letter.charCodeAt(0));
+      const orbits = [0, 1].map(() => {
+        const u = [rand(), rand(), rand()].map((x) => 0.07 + 0.41 * x);
+        return this.orbit(w.rep.apply(u)).map((o) => o.pos);
+      });
+      const nonzero = (h) => orbits.some((pos) => {
+        const F = SpaceGroup.structureFactor(h, pos);
+        return Math.hypot(F.re, F.im) > 1e-6;
+      });
+      const found = {};
+      const parts = [];
+      let complex = false;
+      CLASSES.forEach((cls) => {
+        const pts = classPoints(cls).filter((h) => cls.free.every((i) => h[i] !== 0) && this.isAllowed(h));
+        const site = new Set(pts.filter(nonzero).map(keyH));
+        if (site.size === pts.length) return;
+        // already explained by a parent class?
+        const fromParent = cls.parents.some((pid) => found[pid] &&
+          pts.every((h) => found[pid].every((c) => c.test(h)) === site.has(keyH(h))));
+        if (fromParent) { found[cls.id] = cls.parents.map((pid) => found[pid]).find(Boolean); return; }
+        const conds = fitConditions(cls, pts, site);
+        if (!conds) { complex = true; return; }
+        found[cls.id] = conds;
+        parts.push({ cls: cls.id, conds, text: condText(cls, conds) });
+      });
+      if (!parts.length && !complex) return { none: true, parts: [], text: 'no extra conditions' };
+      const text = parts.map((x) => `${x.cls}: ${x.text}`).join('; ') + (complex ? (parts.length ? '; ' : '') + 'complex — see the reflection grid' : '');
+      return { none: false, parts, text, complex };
+    }
+
+    /** SHELX LATT/SYMM cards for this setting. */
+    shelxCards() {
+      const latt = { P: 1, I: 2, R: 3, F: 4, A: 5, B: 6, C: 7 }[this.setting.centring] * (this.centrosymmetric ? 1 : -1);
+      const lines = [`LATT ${latt}`];
+      const inv = this.centrosymmetric ? this.ops.find((o) => G.rotationType(o.R) === -1) : null;
+      const kept = [];
+      this.ops.forEach((op) => {
+        if (op.isIdentityLinear() && op.t.every((x) => M.isInt(x))) return;
+        if (inv) {
+          // skip operations generated by inversion from one already kept (or from the identity)
+          const partner = inv.compose(op).reduced();
+          if (partner.isIdentityLinear() && partner.t.every((x) => M.isInt(x))) return;
+          if (kept.some((k) => this._sameCoset(k, partner))) return;
+        }
+        kept.push(op);
+      });
+      if (inv && inv.t.some((x) => !M.isInt(x))) lines.push('REM  note: inversion centre is not at the origin');
+      kept.forEach((op) => lines.push(`SYMM ${op.toTriplet('shelx')}`));
+      return lines.join('\n');
+    }
+  }
+
+  // ---------------------------------------------------------- helpers
+
+  const keyH = (h) => h.join(',');
+
+  function classPoints(cls) {
+    const pts = [];
+    const r = [...Array(2 * GRID + 1).keys()].map((i) => i - GRID);
+    const ranges = [0, 1, 2].map((i) => (cls.free.includes(i) ? r : [0]));
+    for (const h of ranges[0]) for (const k of ranges[1]) for (const l of ranges[2]) {
+      if (h === 0 && k === 0 && l === 0) continue;
+      // a class like h0l excludes its own sub-classes only by convention of listing,
+      // but conditions are tested on all its members
+      pts.push([h, k, l]);
+    }
+    return pts;
+  }
+
+  /** Candidate linear conditions Σ c_i h_i ≡ 0 (mod m) over the free indices. */
+  function candidates(cls) {
+    const out = [];
+    const F = cls.free;
+    const combos = [];
+    for (let mask = 1; mask < 1 << F.length; mask++) combos.push(F.filter((_, i) => mask & (1 << i)));
+    [2, 4].forEach((m) => {
+      combos.forEach((idx) => {
+        const coef = [0, 0, 0];
+        idx.forEach((i) => (coef[i] = 1));
+        out.push({ coef, m });
+      });
+    });
+    // fewer terms first, then modulus 2 before 4
+    // fewer terms first, modulus 2 before 4; among equivalent two-term forms
+    // the conventional order k+l, h+l, h+k is preferred (e.g. C2/c: 4c k+l = 2n)
+    const pairRank = (c) => (c.coef[1] && c.coef[2] && !c.coef[0] ? 0 : c.coef[0] && c.coef[2] && !c.coef[1] ? 1 : 2);
+    out.sort((a, b) => a.coef.filter(Boolean).length - b.coef.filter(Boolean).length || a.m - b.m ||
+      (a.coef.filter(Boolean).length === 2 ? pairRank(a) - pairRank(b) : 0));
+    return out.map((c) => ({ ...c, test: (h) => (((c.coef[0] * h[0] + c.coef[1] * h[1] + c.coef[2] * h[2]) % c.m) + c.m) % c.m === 0 }));
+  }
+
+  /** Smallest set of candidate conditions whose conjunction reproduces `allowed` on pts. */
+  function fitConditions(cls, pts, allowed) {
+    const cands = candidates(cls).filter((c) => pts.every((h) => !allowed.has(keyH(h)) || c.test(h)));
+    const exact = (set) => pts.every((h) => set.every((c) => c.test(h)) === allowed.has(keyH(h)));
+    for (let size = 1; size <= 3; size++) {
+      const found = searchSubset(cands, size, exact);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function searchSubset(cands, size, ok, start = 0, acc = []) {
+    if (acc.length === size) return ok(acc) ? acc.slice() : null;
+    for (let i = start; i < cands.length; i++) {
+      acc.push(cands[i]);
+      const r = searchSubset(cands, size, ok, i + 1, acc);
+      if (r) return r;
+      acc.pop();
+    }
+    return null;
+  }
+
+  /** "h+l = 2n" style text; single-index conditions with equal modulus are merged ("h, l = 2n"). */
+  function condText(cls, conds) {
+    if (!conds) return '';
+    const groups = {};
+    const parts = [];
+    conds.forEach((c) => {
+      const terms = c.coef.map((x, i) => (x ? HKL[i] : null)).filter(Boolean);
+      if (terms.length === 1) (groups[c.m] = groups[c.m] || []).push(terms[0]);
+      else parts.push({ txt: `${terms.join('+')} = ${c.m}n`, m: c.m });
+      c.label = `${terms.join('+')} = ${c.m}n`;
+    });
+    Object.entries(groups).forEach(([m, t]) => parts.unshift({ txt: `${t.join(', ')} = ${m}n`, m }));
+    return parts.map((p) => p.txt).join('; ');
+  }
+
+  SpaceGroup.CLASSES = CLASSES;
+  SGX.SpaceGroup = SpaceGroup;
+})(typeof window !== 'undefined' ? window : globalThis);

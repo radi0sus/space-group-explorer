@@ -1,0 +1,125 @@
+/*
+ * engine.test.js — checks the symmetry engine against known reference facts.
+ * Run with:  node tests/engine.test.js
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const base = path.join(__dirname, '..', 'js');
+['core/math.js', 'core/symop.js', 'core/geometry.js', 'core/group.js', 'data/groups.js'].forEach((f) =>
+  vm.runInThisContext(fs.readFileSync(path.join(base, f), 'utf8'), { filename: f }));
+
+const { SGX } = globalThis;
+let failures = 0;
+const check = (name, cond, extra = '') => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'}  ${name}${extra ? '  — ' + extra : ''}`);
+  if (!cond) failures++;
+};
+
+const make = (id) => {
+  const info = SGX.data.catalogue.find((g) => g.settings.some((s) => s.id === id));
+  return new SGX.SpaceGroup(info, info.settings.find((s) => s.id === id));
+};
+
+// Reference values (standard facts for No. 14).
+const REF = {
+  'P1': { ops: ['x,y,z'], general: {}, special: null, shelx: 'LATT -1', inv: 0 },
+  'P-1': { ops: ['x,y,z', '-x,-y,-z'], general: {}, special: '', shelx: 'LATT 1', inv: 27 },
+  'P121': { ops: ['x,y,z', '-x,y,-z'], general: {}, special: '', shelx: 'LATT -1\nSYMM -X, Y, -Z', inv: 0 },
+  'P1211': { ops: ['x,y,z', '-x,y+1/2,-z'], general: { '0k0': 'k = 2n' }, special: null, shelx: 'LATT -1\nSYMM -X, 1/2+Y, -Z', inv: 0 },
+  'P12/m1': { ops: ['x,y,z', '-x,y,-z', '-x,-y,-z', 'x,-y,z'], general: {}, special: '', shelx: 'LATT 1\nSYMM -X, Y, -Z', inv: 27 },
+  'P121/m1': { ops: ['x,y,z', '-x,y+1/2,-z', '-x,-y,-z', 'x,-y+1/2,z'], general: { '0k0': 'k = 2n' }, special: { a: 'k = 2n', b: 'k = 2n', c: 'k = 2n', d: 'k = 2n', e: '' }, shelx: 'LATT 1\nSYMM -X, 1/2+Y, -Z', inv: 27 },
+  'P1m1': { ops: ['x,y,z', 'x,-y,z'], general: {}, special: '', shelx: 'LATT -1\nSYMM X, -Y, Z', inv: 0 },
+  'P1c1': { ops: ['x,y,z', 'x,-y,z+1/2'], general: { h0l: 'l = 2n', '00l': 'l = 2n' }, special: null, shelx: 'LATT -1\nSYMM X, -Y, 1/2+Z', inv: 0 },
+  'C1m1': { ops: ['x,y,z', 'x,-y,z'], general: { hkl: 'h+k = 2n', '0kl': 'k = 2n', h0l: 'h = 2n', hk0: 'h+k = 2n', h00: 'h = 2n', '0k0': 'k = 2n' }, special: '', shelx: 'LATT -7\nSYMM X, -Y, Z', inv: 0 },
+  'C1c1': { ops: ['x,y,z', 'x,-y,z+1/2'], general: { hkl: 'h+k = 2n', '0kl': 'k = 2n', h0l: 'h, l = 2n', hk0: 'h+k = 2n', h00: 'h = 2n', '0k0': 'k = 2n', '00l': 'l = 2n' }, special: null, shelx: 'LATT -7\nSYMM X, -Y, 1/2+Z', inv: 0 },
+  'P12/c1': { ops: ['x,y,z', '-x,y,-z+1/2', '-x,-y,-z', 'x,-y,z+1/2'], general: { h0l: 'l = 2n', '00l': 'l = 2n' },
+    special: { a: 'l = 2n', b: 'l = 2n', c: 'l = 2n', d: 'l = 2n', e: '', f: '' }, shelx: 'LATT 1\nSYMM -X, Y, 1/2-Z', inv: 27 },
+  'C121': { ops: ['x,y,z', '-x,y,-z'], general: { hkl: 'h+k = 2n', '0kl': 'k = 2n', h0l: 'h = 2n', hk0: 'h+k = 2n', h00: 'h = 2n', '0k0': 'k = 2n' }, special: '', shelx: 'LATT -7\nSYMM -X, Y, -Z', inv: 0 },
+  'C12/m1': { ops: ['x,y,z', '-x,y,-z', '-x,-y,-z', 'x,-y,z'], general: { hkl: 'h+k = 2n', '0kl': 'k = 2n', h0l: 'h = 2n', hk0: 'h+k = 2n', h00: 'h = 2n', '0k0': 'k = 2n' },
+    special: { a: '', b: '', c: '', d: '', e: 'h = 2n', f: 'h = 2n', g: '', h: '', i: '' }, shelx: 'LATT 7\nSYMM -X, Y, -Z', inv: 39, coords: { e: '1/4,1/4,0 | 3/4,1/4,0' } },
+  'C12/c1': { ops: ['x,y,z', '-x,y,-z+1/2', '-x,-y,-z', 'x,-y,z+1/2'], general: { hkl: 'h+k = 2n', '0kl': 'k = 2n', h0l: 'h, l = 2n', hk0: 'h+k = 2n', h00: 'h = 2n', '0k0': 'k = 2n', '00l': 'l = 2n' },
+    special: { a: 'l = 2n', b: 'l = 2n', c: 'k+l = 2n', d: 'k+l = 2n', e: '' }, shelx: 'LATT 7\nSYMM -X, Y, 1/2-Z', inv: 39, coords: { c: '1/4,1/4,0 | 3/4,1/4,1/2', d: '1/4,1/4,1/2 | 3/4,1/4,0' } },
+  'P121/c1': {
+    ops: ['x,y,z', '-x,y+1/2,-z+1/2', '-x,-y,-z', 'x,-y+1/2,z+1/2'],
+    general: { h0l: 'l = 2n', '0k0': 'k = 2n', '00l': 'l = 2n' },
+    special: 'k+l = 2n',
+    shelx: 'LATT 1\nSYMM -X, 1/2+Y, 1/2-Z',
+  },
+  'P121/n1': {
+    ops: ['x,y,z', '-x+1/2,y+1/2,-z+1/2', '-x,-y,-z', 'x+1/2,-y+1/2,z+1/2'],
+    general: { h0l: 'h+l = 2n', h00: 'h = 2n', '0k0': 'k = 2n', '00l': 'l = 2n' },
+    special: 'h+k+l = 2n',
+  },
+  'P121/a1': {
+    ops: ['x,y,z', '-x+1/2,y+1/2,-z', '-x,-y,-z', 'x+1/2,-y+1/2,z'],
+    general: { h0l: 'h = 2n', h00: 'h = 2n', '0k0': 'k = 2n' },
+    special: 'h+k = 2n',
+  },
+  // orthorhombic 16–29 (cross-checked against the tables)
+  'P222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":"","k":"","l":"","m":"","n":"","o":"","p":"","q":"","r":"","s":"","t":""}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
+  'P2221': { ops: ["x,y,z","-x,-y,z+1/2","-x,y,-z+1/2","x,-y,-z"], general: {"00l":"l = 2n"}, special: {"a":"0kl: l = 2n","b":"0kl: l = 2n","c":"h0l: l = 2n","d":"h0l: l = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, 1/2+Z\nSYMM -X, Y, 1/2-Z\nSYMM X, -Y, -Z", inv: 0 },
+  'P21212': { ops: ["x,y,z","-x,-y,z","-x+1/2,y+1/2,-z","x+1/2,-y+1/2,-z"], general: {"h00":"h = 2n","0k0":"k = 2n"}, special: {"a":"hk0: h+k = 2n","b":"hk0: h+k = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM 1/2-X, 1/2+Y, -Z\nSYMM 1/2+X, 1/2-Y, -Z", inv: 0 },
+  'P212121': { ops: ["x,y,z","-x+1/2,-y,z+1/2","-x,y+1/2,-z+1/2","x+1/2,-y+1/2,-z"], general: {"h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: null, shelx: "LATT -1\nSYMM 1/2-X, -Y, 1/2+Z\nSYMM -X, 1/2+Y, 1/2-Z\nSYMM 1/2+X, 1/2-Y, -Z", inv: 0 },
+  'C2221': { ops: ["x,y,z","-x,-y,z+1/2","-x,y,-z+1/2","x,-y,-z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"0kl: l = 2n","b":"h0l: l = 2n"}, shelx: "LATT -7\nSYMM -X, -Y, 1/2+Z\nSYMM -X, Y, 1/2-Z\nSYMM X, -Y, -Z", inv: 0 },
+  'C222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":"","k":"hk0: h = 2n"}, shelx: "LATT -7\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
+  'F222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"k+l = 2n; h+l = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"h, k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":""}, shelx: "LATT -4\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
+  'I222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"h+k+l = 2n","0kl":"k+l = 2n","h0l":"h+l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":""}, shelx: "LATT -2\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
+  'I212121': { ops: ["x,y,z","-x+1/2,-y,z+1/2","-x,y+1/2,-z+1/2","x+1/2,-y+1/2,-z"], general: {"hkl":"h+k+l = 2n","0kl":"k+l = 2n","h0l":"h+l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"0kl: k = 2n","b":"h0l: h = 2n","c":"hk0: h = 2n"}, shelx: "LATT -2\nSYMM 1/2-X, -Y, 1/2+Z\nSYMM -X, 1/2+Y, 1/2-Z\nSYMM 1/2+X, 1/2-Y, -Z", inv: 0 },
+  'Pmm2': { ops: ["x,y,z","-x,-y,z","x,-y,z","-x,y,z"], general: {}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":""}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM X, -Y, Z\nSYMM -X, Y, Z", inv: 0 },
+  'Pmc21': { ops: ["x,y,z","-x,-y,z+1/2","x,-y,z+1/2","-x,y,z"], general: {"h0l":"l = 2n","00l":"l = 2n"}, special: {"a":"","b":""}, shelx: "LATT -1\nSYMM -X, -Y, 1/2+Z\nSYMM X, -Y, 1/2+Z\nSYMM -X, Y, Z", inv: 0 },
+  'Pcc2': { ops: ["x,y,z","-x,-y,z","x,-y,z+1/2","-x,y,z+1/2"], general: {"0kl":"l = 2n","h0l":"l = 2n","00l":"l = 2n"}, special: {"a":"hkl: l = 2n","b":"hkl: l = 2n","c":"hkl: l = 2n","d":"hkl: l = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM X, -Y, 1/2+Z\nSYMM -X, Y, 1/2+Z", inv: 0 },
+  'Pma2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y,z","-x+1/2,y,z"], general: {"h0l":"h = 2n","h00":"h = 2n"}, special: {"a":"hkl: h = 2n","b":"hkl: h = 2n","c":""}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM 1/2+X, -Y, Z\nSYMM 1/2-X, Y, Z", inv: 0 },
+  'Pca21': { ops: ["x,y,z","-x,-y,z+1/2","x+1/2,-y,z","-x+1/2,y,z+1/2"], general: {"0kl":"l = 2n","h0l":"h = 2n","h00":"h = 2n","00l":"l = 2n"}, special: null, shelx: "LATT -1\nSYMM -X, -Y, 1/2+Z\nSYMM 1/2+X, -Y, Z\nSYMM 1/2-X, Y, 1/2+Z", inv: 0 },
+};
+
+for (const [id, ref] of Object.entries(REF)) {
+  console.log(`\n=== ${id}`);
+  const g = make(id);
+  const ops = g.ops.map((o) => o.toTriplet('ascii'));
+  check('operations', JSON.stringify(ops) === JSON.stringify(ref.ops), ops.join(' | '));
+  g.descr.forEach((d, i) => console.log(`      (${i + 1}) ${SGX.geometry.shortLabel(d)}  ·  ${SGX.geometry.sentence(d)}`));
+
+  const issues = g.verifyWyckoff();
+  check('Wyckoff table consistent with computed positions', issues.length === 0, issues.join('; '));
+  g.wyckoff.forEach((w) => {
+    const sc = g.specialConditions(w);
+    console.log(`      ${w.mult}${w.letter}  site ${w.site.padEnd(3)}  ${w.coords.map((c) => c.map.toTriplet('ascii')).join('  ')}   → ${sc.text}`);
+    if (w.dof === 3) return check(`${w.mult}${w.letter} no extra condition`, sc.none);
+    const exp = ref.special === undefined ? null : typeof ref.special === 'object' && ref.special !== null ? ref.special[w.letter] : ref.special;
+    if (exp === '' ) check(`${w.mult}${w.letter} no extra condition`, sc.none, sc.text);
+    else if (exp) check(`${w.mult}${w.letter} extra condition`, sc.text === (exp.includes(':') ? exp : 'hkl: ' + exp), sc.text);
+  });
+
+  if (ref.coords) Object.entries(ref.coords).forEach(([l, exp]) => {
+    const got = g.wyckoff.find((w) => w.letter === l).coords.map((c) => c.map.toTriplet('ascii')).join(' | ');
+    check(`coordinates of ${l}`, got === exp, got);
+  });
+  const gc = g.generalConditions();
+  const got = {};
+  gc.forEach((c) => (got[c.cls] = c.text));
+  gc.forEach((c) => console.log(`      ${c.cls}: ${c.text}${c.impliedBy ? `  (follows from ${c.impliedBy})` : ''}  [${c.conds.map((x) => x.causes.join('/')).join(', ')}]`));
+  check('general reflection conditions', JSON.stringify(got) === JSON.stringify(ref.general), JSON.stringify(got));
+
+  const els = g.elementsInCell();
+  const count = (k) => els.filter((e) => e.d.kind === k).length;
+  console.log(`      elements in cell: inversion ${count('inversion')}, screw ${count('screw')}, glide ${count('glide')}`);
+  check(`${ref.inv ?? 27} inversion centres on [0,1]³`, count('inversion') === (ref.inv ?? 27), String(count('inversion')));
+  if (ref.shelx) check('SHELX cards', g.shelxCards() === ref.shelx, JSON.stringify(g.shelxCards()));
+
+  // locate & snap (only meaningful where a 2-fold special position exists)
+  if (!['P121/c1', 'P121/n1', 'P121/a1', 'P-1'].includes(id)) continue;
+  const loc = g.locate([0.5, 0.5, 0.5]);
+  check('locate(½,½,½) finds a special position', loc && loc.wyckoff.mult === g.order / 2, loc ? loc.wyckoff.mult + loc.wyckoff.letter : 'none');
+  const sn = g.snap([0.49, 0.02, 0.51]);
+  check('snap near (½,0,½)', sn && sn.wyckoff.mult === g.order / 2, sn ? sn.p.map((x) => x.toFixed(3)).join(',') : 'none');
+}
+
+// parser edge cases
+const p = SGX.SymOp.parse('1/2+y, -x, z-1/4');
+check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.toTriplet('ascii'));
+
+console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
+process.exit(failures ? 1 : 0);

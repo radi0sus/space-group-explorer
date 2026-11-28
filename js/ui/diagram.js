@@ -1,0 +1,535 @@
+/*
+ * diagram.js — projection of the unit cell with symmetry elements and the
+ * images of one atom. Rendered as an SVG string so the same code serves the
+ * live, draggable view and the static print sheet.
+ *
+ * Conventions (deliberately simple, origin bottom-left like a math plot):
+ *   along a: right = b, up = c
+ *   along b: right = a, up = c   (oblique by β, monoclinic unique axis b)
+ *   along c: right = a, up = b
+ */
+(function (root) {
+  'use strict';
+  const SGX = (root.SGX = root.SGX || {});
+  const M = SGX.math;
+  const F = SGX.fmt;
+  const AX = ['a', 'b', 'c'];
+  const PLANE_AXES = { 0: [1, 2], 1: [0, 2], 2: [0, 1] };
+
+  let isSel = () => false; // set per render
+  const S = 420;   // cell edge in SVG units
+  const PAD = 128; // margin for axis arrows, neighbouring images and the corner symbols
+  const MARGIN = 0.22; // images in neighbouring cells are drawn up to this far outside
+
+  /** Frame for one view: maps fractional in-plane coordinates to SVG and back. */
+  function frame(view, opts) {
+    const [u, w] = PLANE_AXES[view];
+    // only the monoclinic (b unique) cell is drawn oblique; all other systems up to orthorhombic are rectangular
+    const mono = opts.group && opts.group.info.system === 'monoclinic';
+    const ang = (view === 1 && mono && opts.beta ? opts.beta : 90) * Math.PI / 180;
+    const cx = Math.cos(ang), sy = Math.sin(ang);
+    const width = S * (1 + Math.abs(cx)) + 2 * PAD;
+    const height = S * sy + 2 * PAD;
+    const ox = PAD + (cx < 0 ? -cx * S : 0);
+    const oy = PAD + S * sy;
+    return {
+      u, w, view, width, height,
+      toXY: (f1, f2) => [ox + S * (f1 + f2 * cx), oy - S * f2 * sy],
+      toFrac: (X, Y) => {
+        const f2 = (oy - Y) / (S * sy);
+        return [(X - ox) / S - f2 * cx, f2];
+      },
+      dirXY: (d) => {
+        // screen direction of an in-plane lattice direction
+        const a = [d[u], d[w]];
+        return [S * (a[0] + a[1] * cx), -S * a[1] * sy];
+      },
+    };
+  }
+
+  const fmtDepth = (v) => {
+    v = M.mod1(v);
+    const f = M.toFraction(v, 12);
+    if (f) return M.fmtFrac(v);
+    return v.toFixed(2).replace(/^0/, '');
+  };
+
+  /**
+   * Render the diagram.
+   * opts: { group, view, beta, atom (fractional p or null), showElements, selOp,
+   *         colours, interactive, compact }
+   */
+  function render(opts) {
+    // selection = one operation (selOp) of one centring set (selCi; null = any set)
+    isSel = (oi, ci) => opts.selOp === oi && (opts.selCi == null || opts.selCi === ci);
+    const g = opts.group;
+    const fr = frame(opts.view, opts);
+    const { u, w, view } = fr;
+    const colours = opts.colours || F.opColours(g.ops.length);
+    const parts = [];
+    const P = (f1, f2) => fr.toXY(f1, f2).map((v) => v.toFixed(1));
+
+    // ---- cell, half-lines, axes
+    const c00 = P(0, 0), c10 = P(1, 0), c11 = P(1, 1), c01 = P(0, 1);
+    parts.push(`<path class="cell-fill" d="M${c00} L${c10} L${c11} L${c01} Z"/>`);
+    const h1a = P(0.5, 0), h1b = P(0.5, 1), h2a = P(0, 0.5), h2b = P(1, 0.5);
+    parts.push(`<path class="cell-half" d="M${h1a} L${h1b} M${h2a} L${h2b}"/>`);
+    parts.push(`<path class="cell-edge" d="M${c00} L${c10} L${c11} L${c01} Z"/>`);
+    // axis labels with small arrows along the two edges from the origin
+    const lab = (f1, f2, txt, dx, dy) => {
+      const [x, y] = fr.toXY(f1, f2);
+      return `<text class="axis-label" x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}">${txt}</text>`;
+    };
+    parts.push(lab(1, 0, AX[u], 12, 22), lab(0, 1, AX[w], -26, -10));
+    const o = fr.toXY(0, 0);
+    parts.push(`<text class="origin-label" x="${(o[0] - 18).toFixed(1)}" y="${(o[1] + 22).toFixed(1)}">0</text>`);
+
+    // ---- symmetry elements (graphical symbols as in xfileprep)
+    let used = new Set();
+    let elementLabels = [];
+    if (opts.showElements !== false) {
+      const els = elementSymbols(g, fr, opts, colours);
+      elementLabels = els.labels;
+      used = els.used;
+      parts.push(...els);
+    }
+
+    // ---- atom images
+    const atomParts = [];
+    const atomLabels = []; // height labels of the atoms, drawn above every disc
+    const discs = [];      // screen positions of all atom discs (obstacles for labels)
+    if (opts.atom) {
+      const orbit = g.orbit(opts.atom);
+      // Height label. Symbolic (classical) form: the coordinate along the view
+      // expressed through atom 1's coordinate, "+" = z, "−" = −z, "½+" = ½+z …
+      // When the site fixes that coordinate, the fixed value is shown (none for 0).
+      const loc = g.locate(opts.atom);
+      const depthFixed = loc && loc.member.map.R[view].every((v) => Math.abs(v) < M.EPS);
+      const depthLabel = (img) => {
+        if (!opts.symbolicHeights) return fmtDepth(img.pos[view]);
+        if (depthFixed) { const t = fmtDepth(img.pos[view]); return t === '0' ? '' : t; }
+        const entry = g.allOps.find((e) => e.oi === img.oi && e.ci === img.ci);
+        const row = entry.op.R[view];
+        if (row.some((v, j) => j !== view && Math.abs(v) > M.EPS)) return fmtDepth(img.pos[view]);
+        const sign = row[view] > 0 ? '+' : '−';
+        const t = M.mod1(entry.op.t[view]);
+        return (t > M.EPS ? M.fmtFrac(t) : '') + sign;
+      };
+      const p1 = orbit[0];
+      // (operation, centring set) pairs that produce an image
+      const keysOf = (img) => [[img.oi, img.ci], ...img.also.map((a) => [a.oi, a.ci])];
+
+      // Collect every drawn copy with its screen position, then group copies
+      // that project onto the same point (e.g. x,y,z and x,−y,z seen along b).
+      const items = [];
+      // Copies inside the closed cell [0,1]² are full images; copies in the
+      // neighbouring cells (up to MARGIN outside) are drawn pale, as in the
+      // classical diagrams, and cannot be dragged.
+      const inside = (v) => v > -1e-6 && v < 1 + 1e-6;
+      const near = (v) => v > -MARGIN && v < 1 + MARGIN;
+      orbit.forEach((img) => {
+        const ops = [img.oi, ...img.also.map((x) => x.oi)];
+        for (const du of [-1, 0, 1]) for (const dw of [-1, 0, 1]) {
+          const pu = img.pos[u] + du, pw = img.pos[w] + dw;
+          const full = inside(pu) && inside(pw);
+          if (!full && !(opts.neighbours && near(pu) && near(pw))) continue;
+          const [x, y] = fr.toXY(pu, pw);
+          items.push({ img, ops, du, dw, x, y, ghost: !full });
+          discs.push([x, y]);
+        }
+      });
+      const groups = [];
+      items.forEach((it) => {
+        const grp = groups.find((gr) => gr[0].ghost === it.ghost && Math.hypot(gr[0].x - it.x, gr[0].y - it.y) < 1.5);
+        if (grp) grp.push(it); else groups.push([it]);
+      });
+      // pale copies first, so full images are drawn on top
+      groups.sort((a, b) => (b[0].ghost ? 1 : 0) - (a[0].ghost ? 1 : 0));
+
+      const stateCls = (it) => {
+        const sel = opts.selOp != null && keysOf(it.img).some(([o, c]) => isSel(o, c));
+        return (it.ghost ? ' ghost' : '') + (sel ? ' is-sel' : '') + (opts.selOp != null && !sel ? ' is-dim' : '');
+      };
+      const attrs = (it) => `data-oi="${it.img.oi}" data-ci="${it.img.ci}" data-du="${it.du}" data-dw="${it.dw}" style="--c:${colours[it.img.oi]}"`;
+      const f = (n) => n.toFixed(1);
+      const R = 13;
+
+      groups.forEach((grp) => {
+        if (grp.length === 1) {
+          const it = grp[0];
+          const { x, y } = it;
+          const proper = it.img.det > 0;
+          const single = it.ops.length === 1;
+          const label = single ? it.img.oi + 1 : '';
+          atomParts.push(`<g class="atom${stateCls(it)}" ${attrs(it)}>` +
+            `<circle class="hit" cx="${f(x)}" cy="${f(y)}" r="24"/>` +
+            `<circle class="body" cx="${f(x)}" cy="${f(y)}" r="${R}"/>` +
+            // improper images: raised comma next to the number; left out where
+            // several operations meet on one site
+            (!proper && single
+              ? `<text class="atom-no" x="${f(x - 2)}" y="${f(y + 4)}">${label}</text>` + comma(x + 5, y - 4.2, 0.6, 'atom-comma-in')
+              : `<text class="atom-no" x="${f(x)}" y="${f(y + 4)}">${label}</text>`) +
+            `</g>`);
+          atomLabels.push({ text: depthLabel(it.img), cls: `atom-label${stateCls(it)}`, textCls: 'atom-depth', colour: colours[it.img.oi],
+            cands: [[x + 14, y - 8, 'start'], [x - 14, y - 8, 'end'], [x + 14, y + 20, 'start'], [x - 14, y + 20, 'end']] });
+          return;
+        }
+        // Two images on one point (as in the classical diagrams): one disc split
+        // by a vertical line; the improper image takes the left half with its
+        // comma and its height on the left, the proper one the right half.
+        const sorted = [...grp].sort((p, q) => (p.img.det < 0 ? -1 : 0) - (q.img.det < 0 ? -1 : 0) || p.img.oi - q.img.oi);
+        const [L, Rt] = sorted;
+        const { x, y } = L;
+        const half = (it, side) => {
+          const sx = side === 'L' ? -1 : 1;
+          const path = `M ${f(x)} ${f(y - R)} A ${R} ${R} 0 0 ${side === 'L' ? 0 : 1} ${f(x)} ${f(y + R)} Z`;
+          const proper = it.img.det > 0;
+          const single = it.ops.length === 1;
+          const nx = x + sx * 6;
+          return `<g class="atom${stateCls(it)}" ${attrs(it)}>` +
+            `<path class="hit" d="M ${f(x)} ${f(y - 24)} A 24 24 0 0 ${side === 'L' ? 0 : 1} ${f(x)} ${f(y + 24)} Z"/>` +
+            `<path class="body" d="${path}"/>` +
+            `<text class="atom-no small" x="${f(nx - (!proper && single ? 1.5 : 0))}" y="${f(y + 3.5)}">${single ? it.img.oi + 1 : ''}</text>` +
+            (!proper && single ? comma(nx + 3.6, y - 3.6, 0.45, 'atom-comma-in') : '') +
+            `</g>`;
+        };
+        // each half keeps its label on its own side (upper, else lower)
+        [[L, -1], [Rt, 1]].forEach(([it, sx]) => atomLabels.push({
+          text: depthLabel(it.img), cls: `atom-label${stateCls(it)}`, textCls: 'atom-depth', colour: colours[it.img.oi],
+          cands: [[x + sx * 14, y - 8, sx < 0 ? 'end' : 'start'], [x + sx * 14, y + 20, sx < 0 ? 'end' : 'start']],
+        }));
+        atomParts.push(`<g class="atom-pair${L.ghost ? ' ghost-pair' : ''}">${half(L, 'L')}${half(Rt, 'R')}` +
+          `<line class="atom-split" x1="${f(x)}" y1="${f(y - R)}" x2="${f(x)}" y2="${f(y + R)}"/>` +
+          (grp.length > 2 ? `<text class="atom-depth" x="${f(x)}" y="${f(y + 26)}" text-anchor="middle">+${grp.length - 2}</text>` : '') +
+          `</g>`);
+      });
+
+      // arrow from atom 1 to the image of the selected operation
+      if (opts.selOp != null && !(opts.selOp === 0 && !opts.selCi)) {
+        const tgt = orbit.find((o) => keysOf(o).some(([oo, cc]) => isSel(oo, cc)));
+        if (tgt && tgt !== p1) {
+          const [x1, y1] = fr.toXY(p1.pos[u], p1.pos[w]);
+          const [x2, y2] = fr.toXY(tgt.pos[u], tgt.pos[w]);
+          const len = Math.hypot(x2 - x1, y2 - y1);
+          if (len > 30) {
+            const k1 = 17 / len, k2 = 1 - 19 / len;
+            parts.push(
+              `<path class="op-arrow" style="--c:${colours[opts.selOp]}" marker-end="url(#arrowhead)" d="M${(x1 + (x2 - x1) * k1).toFixed(1)} ${(y1 + (y2 - y1) * k1).toFixed(1)} L${(x1 + (x2 - x1) * k2).toFixed(1)} ${(y1 + (y2 - y1) * k2).toFixed(1)}"/>`);
+          }
+        }
+      }
+    }
+
+    const defs = `<defs><marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="context-stroke"/></marker></defs>`;
+    return {
+      viewBox: `0 0 ${fr.width.toFixed(0)} ${fr.height.toFixed(0)}`,
+      svg: defs + parts.join('') + atomParts.join('') + placeLabels([...atomLabels, ...elementLabels], discs),
+      frame: fr,
+      used,
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Graphical symbols for symmetry elements. Same drawing language as the
+  // diagram in xfileprep (sg-diagram.js): lens = 2-fold axis ⊥ drawing,
+  // lens with hooks = 2₁, arrows outside the cell = axes in the drawing
+  // plane (half head for 2₁), plane lines: thick = mirror, dashed = glide in
+  // the drawing plane, dotted = glide along the view, dash-dot = n,
+  // dash-dot-dot = d; corner "L" below left of the origin = plane parallel
+  // to the drawing (arrow shows the glide direction).
+  // ------------------------------------------------------------------
+
+  const DASH = { m: '', dash: '7 4', dot: '1.5 3.5', n: '8 3 1.5 3', e: '9 3 1.5 2.5 1.5 3', d: '8 3 1.5 3 1.5 3' };
+  const PRIO = { m: 0, e: 1, dash: 2, dot: 2, n: 3, d: 4 };
+  const HEIGHT_ORDER = ['0', '⅛', '⅙', '¼', '⅓', '⅜', '½', '⅝', '⅔', '¾', '⅚', '⅞'];
+
+  /** Height label: nothing if the element also occurs at height 0, else the lowest height. */
+  function heightLabel(depths) {
+    const set = new Set(depths.map(fmtDepth));
+    if (!set.size || set.has('0')) return '';
+    return [...set].sort((a, b) => HEIGHT_ORDER.indexOf(a) - HEIGHT_ORDER.indexOf(b))[0];
+  }
+
+  /** SVG arc sweep flag for an arc from a through m to b. */
+  const sweep = (a, m, b) => ((m[0] - a[0]) * (b[1] - a[1]) - (m[1] - a[1]) * (b[0] - a[0]) > 0 ? 1 : 0);
+  const f1 = (n) => n.toFixed(1);
+  const line = (a, b, cls, extra = '') =>
+    `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" class="${cls}"${extra}/>`;
+  const unit = (v) => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
+
+  /** Lens of two circular arcs, long axis along uV; 2₁ adds hooks running on past the tips. */
+  function lens(x, y, uV, screw, k = 1) {
+    const u = uV, w = [-uV[1], uV[0]];
+    const Lh = 11 * k, W = 4.6 * k;
+    const c = (Lh * Lh - W * W) / (2 * W), rho = c + W, th0 = Math.asin(Lh / rho);
+    const pt = (ww, uu) => [x + ww * w[0] + uu * u[0], y + ww * w[1] + uu * u[1]];
+    const leftArc = (th) => pt(c - rho * Math.cos(th), rho * Math.sin(th));
+    const rightArc = (th) => pt(-c + rho * Math.cos(th), rho * Math.sin(th));
+    const top = leftArc(th0), bottom = leftArc(-th0);
+    const sL = sweep(leftArc(-th0), leftArc(0), leftArc(th0));
+    const sR = sweep(rightArc(th0), rightArc(0), rightArc(-th0));
+    let s = `<path d="M ${f1(bottom[0])} ${f1(bottom[1])} A ${f1(rho)} ${f1(rho)} 0 0 ${sL} ${f1(top[0])} ${f1(top[1])} ` +
+      `A ${f1(rho)} ${f1(rho)} 0 0 ${sR} ${f1(bottom[0])} ${f1(bottom[1])} Z" class="sy-lens"/>`;
+    if (screw) {
+      const d = 0.5, back = 0.45, r = rho - 0.75;
+      const lArc = (th) => pt(c - r * Math.cos(th), r * Math.sin(th));
+      const rArc = (th) => pt(-c + r * Math.cos(th), r * Math.sin(th));
+      const hook = (arc, t0, t1) => {
+        const A = arc(t0), B = arc(t1), sw = sweep(A, arc((t0 + t1) / 2), B);
+        return `<path d="M ${f1(A[0])} ${f1(A[1])} A ${f1(r)} ${f1(r)} 0 0 ${sw} ${f1(B[0])} ${f1(B[1])}" class="sy-hook"/>`;
+      };
+      s += hook(lArc, th0 - back, th0 + d) + hook(rArc, -th0 + back, -th0 - d);
+    }
+    return s;
+  }
+
+  /**
+   * Height labels are placed after all discs are known. Each label has a few
+   * candidate spots (preferred first); the first one that hits neither a disc
+   * nor an already placed label is taken. Atom labels are placed before the
+   * labels of symmetry elements, so they get the best spots.
+   */
+  function placeLabels(labels, discs) {
+    const placed = [];
+    const box = (t, [x, y, anchor]) => {
+      const w = Math.max(1, [...t].length) * 7 + 2;
+      const x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
+      return [x0, y - 11, x0 + w, y + 2];
+    };
+    const hitsDisc = (b) => discs.some(([cx, cy]) => {
+      const nx = Math.max(b[0], Math.min(cx, b[2])), ny = Math.max(b[1], Math.min(cy, b[3]));
+      return Math.hypot(nx - cx, ny - cy) < 13.5;
+    });
+    const hitsLabel = (b) => placed.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+    return labels.filter((l) => l.text).map((l) => {
+      let spot = l.cands.find((c) => { const b = box(l.text, c); return !hitsDisc(b) && !hitsLabel(b); });
+      if (!spot) spot = l.cands.find((c) => !hitsLabel(box(l.text, c))) || l.cands[0];
+      placed.push(box(l.text, spot));
+      const [x, y, anchor] = spot;
+      return `<g class="${l.cls}" style="--c:${l.colour}"><text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="${l.textCls}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}>${l.text}</text></g>`;
+    }).join('');
+  }
+
+  /** Comma mark: dot with a short tail (same shape as in xfileprep). */
+  function comma(x, y, k = 1, cls = '') {
+    const r = 2.1 * k;
+    return `<g class="${cls}"><circle cx="${f1(x)}" cy="${f1(y - 0.6 * k)}" r="${f1(r)}" class="atom-comma-dot"/>` +
+      `<path d="M ${f1(x + r * 0.9)} ${f1(y - 0.2 * k)} q ${f1(0.4 * k)} ${f1(3.2 * k)} ${f1(-2.6 * k)} ${f1(4.6 * k)}" class="atom-comma-tail"/></g>`;
+  }
+
+  /** Arrow outside the cell for a 2-fold axis lying in the drawing plane. */
+  function axisArrow(base, dir, screw, label, gap = 14, side = false) {
+    const len = 30, hl = 8, hw = 4;
+    const sw = 1.4 / 2; // half the shaft stroke width (.sy-axis)
+    const a = [base[0] + dir[0] * gap, base[1] + dir[1] * gap];
+    const b = [a[0] + dir[0] * len, a[1] + dir[1] * len];
+    const nx = -dir[1], ny = dir[0];
+    const back = [b[0] - dir[0] * hl, b[1] - dir[1] * hl];
+    const P = (p, k) => `${(p[0] + nx * k).toFixed(2)},${(p[1] + ny * k).toFixed(2)}`;
+    // half head (2₁): its flat edge lies flush with the outer edge of the
+    // shaft, so shaft and head form one clean outline; full head (2): symmetric
+    const head = screw
+      ? `${P(b, -sw)} ${P(back, hw)} ${P(back, -sw)}`
+      : `${P(b, 0)} ${P(back, hw)} ${P(back, -hw)}`;
+    let s = line(a, back, 'sy-axis') + `<polygon points="${head}" class="sy-head"/>`;
+    if (label && side) {
+      // a second arrow continues further out on the same line: the height goes
+      // beside the shaft (above a horizontal arrow, right of a vertical one)
+      const m = [(a[0] + back[0]) / 2, (a[1] + back[1]) / 2];
+      const horiz = Math.abs(dir[0]) > 0.5;
+      const lx = horiz ? m[0] : m[0] + 6;
+      const ly = horiz ? m[1] - 5 : m[1] + 3.5;
+      s += `<text x="${f1(lx)}" y="${f1(ly)}" class="sy-small"${horiz ? ' text-anchor="middle"' : ''}>${label}</text>`;
+    } else if (label) {
+      const lx = b[0] + dir[0] * 6 + (Math.abs(dir[0]) > 0.5 ? (dir[0] > 0 ? 2 : -10) : 4);
+      const ly = b[1] + dir[1] * 6 + (Math.abs(dir[1]) > 0.5 ? (dir[1] > 0 ? 10 : 0) : 4);
+      s += `<text x="${f1(lx)}" y="${f1(ly)}" class="sy-small"${Math.abs(dir[0]) > 0.5 && dir[0] < 0 ? ' text-anchor="end"' : ''}>${label}</text>`;
+    }
+    return s;
+  }
+
+  /** All element symbols for one view. Elements are merged per location; each group keeps its operations for colour and selection. */
+  function elementSymbols(g, fr, opts, colours) {
+    const { u, w, view } = fr;
+    const out = [];
+    const used = new Set(); // symbol kinds drawn, for the legend
+    out.used = used;
+    out.labels = []; // labels drawn on top of the atoms
+    const P = (a, b) => fr.toXY(a, b);
+    const uH = unit(fr.dirXY(u === 0 ? [1, 0, 0] : u === 1 ? [0, 1, 0] : [0, 0, 1]));
+    const uV = unit(fr.dirXY(w === 0 ? [1, 0, 0] : w === 1 ? [0, 1, 0] : [0, 0, 1]));
+    const isQ = (v) => Math.abs(Math.abs(v) - 0.25) < M.EPS;
+    const nz = (v) => Math.abs(v) > M.EPS;
+
+    const groups = new Map();
+    const add = (key, data, e) => {
+      if (!groups.has(key)) groups.set(key, { ...data, ois: new Set(), depths: [], members: [] });
+      const grp = groups.get(key);
+      grp.ois.add(e.oi);
+      grp.depths.push(e.d.location.x0[view]);
+      grp.members.push(e);
+    };
+    const r4 = (v) => (+v).toFixed(4);
+
+    g.elementsInCell().forEach((e) => {
+      const d = e.d, x0 = d.location.x0;
+      if (d.kind === 'inversion') return add(`inv|${r4(x0[u])}|${r4(x0[w])}`, { type: 'inv', p: x0[u], q: x0[w] }, e);
+      if ((d.kind === 'rotation' || d.kind === 'screw') && d.n === 2) {
+        const screw = d.kind === 'screw';
+        if (d.dir[view] !== 0) return add(`perp|${r4(x0[u])}|${r4(x0[w])}|${screw}`, { type: 'perp', p: x0[u], q: x0[w], screw }, e);
+        const along = d.dir[u] !== 0 ? 'H' : 'V';
+        const c = along === 'H' ? x0[w] : x0[u];
+        return add(`ax${along}|${r4(c)}|${screw}`, { type: 'ax' + along, c, screw }, e);
+      }
+      if (d.kind === 'mirror' || d.kind === 'glide') {
+        const wv = d.intrinsic;
+        if (d.dir[view] !== 0) {
+          // plane parallel to the drawing
+          let kind = 'm';
+          if (d.kind === 'glide') {
+            if ([u, w].some((i) => isQ(wv[i]))) kind = 'd';
+            else if (nz(wv[u]) && nz(wv[w])) kind = 'n';
+            else kind = nz(wv[u]) ? 'h' : 'v';
+          }
+          return add(`par|${kind}`, { type: 'par', kind }, e);
+        }
+        const normal = d.dir[u] !== 0 ? 'H' : 'V';
+        const inPlane = normal === 'H' ? w : u;
+        let kind = 'm';
+        if (d.kind === 'glide') {
+          if (isQ(wv[inPlane]) || isQ(wv[view])) kind = 'd';
+          else if (nz(wv[inPlane]) && nz(wv[view])) kind = 'n';
+          else kind = nz(wv[inPlane]) ? 'dash' : 'dot';
+        }
+        const c = normal === 'H' ? x0[u] : x0[w];
+        return add(`pl${normal}|${r4(c)}|${kind}`, { type: 'pl' + normal, c, kind }, e);
+      }
+      return undefined;
+    });
+
+    const hit = (grp) => grp.members.some((m) => isSel(m.oi, m.ci));
+    const cls = (grp) => (opts.selOp == null ? '' : hit(grp) ? ' is-sel' : ' is-dim');
+    const colourOf = (grp) => colours[opts.selOp != null && hit(grp) ? opts.selOp : Math.min(...grp.ois)];
+    const wrap = (grp, inner) => `<g class="el${cls(grp)}" style="--c:${colourOf(grp)}"><title>${F.esc(SGX.geometry.sentence(grp.members[0].d))}</title>${inner}</g>`;
+    const all = [...groups.values()];
+
+    // planes perpendicular to the drawing: one line per position, symbol by priority
+    const lines = new Map();
+    all.filter((x) => x.type === 'plH' || x.type === 'plV').forEach((x) => {
+      const k = x.type + r4(x.c);
+      if (!lines.has(k)) lines.set(k, []);
+      lines.get(k).push(x);
+    });
+    lines.forEach((list) => {
+      list.sort((a, b) => PRIO[a.kind] - PRIO[b.kind]);
+      const kinds = new Set(list.map((x) => x.kind));
+      const kind = list[0].kind !== 'm' && kinds.has('dash') && kinds.has('dot') ? 'e' : list[0].kind;
+      const grp = { ...list[0], ois: new Set(list.flatMap((x) => [...x.ois])), members: list.flatMap((x) => x.members) };
+      used.add('plane-' + kind);
+      const [A, B] = grp.type === 'plH' ? [P(grp.c, 0), P(grp.c, 1)] : [P(0, grp.c), P(1, grp.c)];
+      out.push(wrap(grp, line(A, B, 'sy-hit-line') +
+        line(A, B, `sy-plane${kind === 'm' ? ' mirror' : ''}`, DASH[kind] ? ` stroke-dasharray="${DASH[kind]}"` : '')));
+    });
+
+    // 2-fold axes in the drawing plane: arrows outside the cell at both ends;
+    // a 2 and a 2₁ on the same line: the 2₁ arrow is drawn further out
+    const GAP2 = 14 + 30 + 10;
+    ['H', 'V'].forEach((dirName) => {
+      const list = all.filter((x) => x.type === 'ax' + dirName);
+      const count = new Map();
+      list.forEach((x) => count.set(r4(x.c), (count.get(r4(x.c)) || 0) + 1));
+      list.forEach((x) => {
+        const lab = heightLabel(x.depths);
+        const stacked = count.get(r4(x.c)) > 1;
+        const gap = x.screw && stacked ? GAP2 : 14;
+        const side = stacked && !x.screw; // inner arrow of a pair
+        const dir = dirName === 'H' ? uH : uV;
+        used.add(x.screw ? 'arrow21' : 'arrow2');
+        const [end, start] = dirName === 'H' ? [P(1, x.c), P(0, x.c)] : [P(x.c, 1), P(x.c, 0)];
+        out.push(wrap(x, axisArrow(end, dir, x.screw, lab, gap, side) + axisArrow(start, [-dir[0], -dir[1]], x.screw, lab, gap, side)));
+      });
+    });
+
+    // 2-fold axes perpendicular to the drawing: lens (2) or lens with hooks (2₁)
+    all.filter((x) => x.type === 'perp').forEach((x) => {
+      const [X, Y] = P(x.p, x.q);
+      used.add(x.screw ? 'lens21' : 'lens2');
+      out.push(wrap(x, `<circle cx="${f1(X)}" cy="${f1(Y)}" r="12" class="sy-hit"/>` + lens(X, Y, uV, x.screw)));
+    });
+
+    // inversion centres: small open circles, height if not 0
+    all.filter((x) => x.type === 'inv').forEach((x) => {
+      const [X, Y] = P(x.p, x.q);
+      const lab = heightLabel(x.depths);
+      used.add('inv');
+      out.push(wrap(x, `<circle cx="${f1(X)}" cy="${f1(Y)}" r="9" class="sy-hit"/><circle cx="${f1(X)}" cy="${f1(Y)}" r="3.8" class="sy-inv"/>`));
+      // height label goes to the label layer above the atoms, so no disc can hide it
+      if (lab) out.labels.push({ text: lab, cls: `el${cls(x)}`, textCls: 'sy-small', colour: colourOf(x),
+        cands: [[X - 7, Y - 6, 'end'], [X + 7, Y - 6, 'start'], [X - 7, Y + 15, 'end'], [X + 7, Y + 15, 'start'],
+          [X, Y - 16, 'middle'], [X, Y + 25, 'middle'], [X, Y - 28, 'middle'], [X, Y + 37, 'middle']] });
+    });
+
+    // planes parallel to the drawing: nested corner "L" below left of the origin
+    const KORD = { m: 0, h: 1, v: 2, n: 3, d: 4 };
+    const par = all.filter((x) => x.type === 'par').sort((a, b) => KORD[a.kind] - KORD[b.kind]);
+    const [Ox, Oy] = P(0, 0);
+    par.forEach((x, i) => {
+      const S0 = 30, inset = 10 * i;
+      const bx = Ox - 96 + uH[0] * inset + uV[0] * inset, by = Oy + 96 + uH[1] * inset + uV[1] * inset;
+      const s = S0 - inset;
+      const mirror = x.kind === 'm';
+      used.add(mirror ? 'corner-m' : 'corner-g');
+      const vEnd = [bx + uV[0] * s, by + uV[1] * s];
+      let inner = `<rect x="${f1(bx - 4)}" y="${f1(by - s - 4)}" width="${f1(s + 10)}" height="${f1(s + 8)}" class="sy-hit"/>` +
+        `<path d="M ${f1(vEnd[0])} ${f1(vEnd[1])} L ${f1(bx)} ${f1(by)} L ${f1(bx + uH[0] * s)} ${f1(by + uH[1] * s)}" class="sy-corner${mirror ? ' mirror' : ''}"/>`;
+      if (!mirror) {
+        const dir = x.kind === 'h' ? uH : x.kind === 'v' ? uV : unit([uH[0] + uV[0], uH[1] + uV[1]]);
+        const len = x.kind === 'h' || x.kind === 'v' ? s + 4 : s * 0.95;
+        const to = [bx + dir[0] * len, by + dir[1] * len];
+        const nx = -dir[1], ny = dir[0], back = [to[0] - dir[0] * 7, to[1] - dir[1] * 7];
+        inner += line([bx, by], back, 'sy-corner-arrow') +
+          `<polygon points="${f1(to[0])},${f1(to[1])} ${f1(back[0] + nx * 3.5)},${f1(back[1] + ny * 3.5)} ${f1(back[0] - nx * 3.5)},${f1(back[1] - ny * 3.5)}" class="sy-head"/>`;
+      }
+      const lab = heightLabel(x.depths);
+      if (lab) {
+        inner += par.length > 1 && i === 0
+          ? `<text x="${f1(vEnd[0])}" y="${f1(vEnd[1] - 5)}" class="sy-small" text-anchor="middle">${lab}</text>`
+          : `<text x="${f1(bx + uH[0] * s + 8)}" y="${f1(by + 5)}" class="sy-small">${lab}</text>`;
+      }
+      out.push(wrap(x, inner));
+    });
+    return out;
+  }
+
+  /** Legend for exactly the symbols drawn in the current view (same drawing functions). */
+  function legendHTML(used) {
+    const items = [];
+    const svg = (inner) => `<svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><g class="el" style="--c:var(--text)">${inner}</g></svg>`;
+    const pl = (dash, cls = 'sy-plane') => svg(line([2, 12], [32, 12], cls, dash ? ` stroke-dasharray="${dash}"` : ''));
+    const corner = (glide) => svg('<path d="M 6 2 L 6 20 L 24 20" class="sy-corner' + (glide ? '' : ' mirror') + '"/>' +
+      (glide ? line([6, 20], [23, 20], 'sy-corner-arrow') + '<polygon points="30,20 23,16.5 23,23.5" class="sy-head"/>' : ''));
+    const list = [
+      ['inv', () => svg('<circle cx="17" cy="12" r="3.8" class="sy-inv"/>'), 'Inversion centre'],
+      ['lens2', () => svg(lens(17, 12, [0, -1], false)), '2-fold axis'],
+      ['lens21', () => svg(lens(17, 12, [0, -1], true)), '2₁ screw axis'],
+      ['arrow2', () => svg(axisArrow([-12, 12], [1, 0], false, '', 14)), '2-fold axis in the drawing plane'],
+      ['arrow21', () => svg(axisArrow([-12, 12], [1, 0], true, '', 14)), '2₁ axis in the drawing plane'],
+      ['plane-m', () => pl('', 'sy-plane mirror'), 'Mirror plane'],
+      ['plane-dash', () => pl(DASH.dash), 'Glide plane, shift in the drawing plane'],
+      ['plane-dot', () => pl(DASH.dot), 'Glide plane, shift along the view'],
+      ['plane-n', () => pl(DASH.n), '<i>n</i>-glide plane'],
+      ['plane-e', () => pl(DASH.e), '<i>e</i>-glide plane'],
+      ['plane-d', () => pl(DASH.d), '<i>d</i>-glide plane'],
+      ['corner-m', () => corner(false), 'Mirror plane parallel to the drawing'],
+      ['corner-g', () => corner(true), 'Glide plane parallel to the drawing (arrow = shift)'],
+    ];
+    list.forEach(([k, draw, t]) => { if (used.has(k)) items.push([draw(), t]); });
+    items.push([svg('<circle cx="17" cy="12" r="7" class="lg-atom"/>'), 'Atom image (number = operation)']);
+    items.push([`<svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><g class="atom" style="--c:var(--muted)">` +
+      `<circle class="body" cx="16" cy="12" r="10"/><text class="atom-no" x="14.5" y="15.5">3</text>${comma(20.5, 8.8, 0.5, 'atom-comma-in')}</g></svg>`,
+      'Raised comma: made by <span class="bar">1</span>, <i>m</i> or a glide (mirror image)']);
+    return items.map(([g, t]) => `<span class="lg-item">${g}<span>${t}</span></span>`).join('');
+  }
+
+  SGX.diagram = { render, frame, legendHTML, PLANE_AXES };
+})(typeof window !== 'undefined' ? window : globalThis);
