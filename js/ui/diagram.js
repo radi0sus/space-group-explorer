@@ -87,9 +87,11 @@
     // ---- symmetry elements (graphical symbols as in xfileprep)
     let used = new Set();
     let elementLabels = [];
+    let cornerBox = null; // symbol for planes parallel to the drawing
     if (opts.showElements !== false) {
       const els = elementSymbols(g, fr, opts, colours);
       elementLabels = els.labels;
+      cornerBox = els.cornerBox || null;
       used = els.used;
       parts.push(...els);
     }
@@ -134,6 +136,11 @@
           const full = inside(pu) && inside(pw);
           if (!full && !(opts.neighbours && near(pu) && near(pw))) continue;
           const [x, y] = fr.toXY(pu, pw);
+          // pale images that would cover the corner symbol are left out
+          if (!full && cornerBox) {
+            const nx = Math.max(cornerBox[0], Math.min(x, cornerBox[2])), ny = Math.max(cornerBox[1], Math.min(y, cornerBox[3]));
+            if (Math.hypot(nx - x, ny - y) < 24) continue;
+          }
           items.push({ img, ops, du, dw, x, y, ghost: !full });
           discs.push([x, y]);
         }
@@ -264,12 +271,12 @@
    * The centring makes (g, ¼) and (−g, ¾) the same plane, so the sign is
    * taken relative to the component along the view.
    */
-  function dArrows(A, B, sign) {
+  function dArrows(A, B, sign, at = [0.25, 0.5, 0.75]) {
     const l = Math.hypot(B[0] - A[0], B[1] - A[1]);
     const u = [sign * (B[0] - A[0]) / l, sign * (B[1] - A[1]) / l], n = [-u[1], u[0]];
     let s = '';
-    for (let k = 1; k <= 3; k++) {
-      const m = [A[0] + (B[0] - A[0]) * k / 4 + u[0] * 4, A[1] + (B[1] - A[1]) * k / 4 + u[1] * 4];
+    for (const t of at) {
+      const m = [A[0] + (B[0] - A[0]) * t + u[0] * 4, A[1] + (B[1] - A[1]) * t + u[1] * 4];
       const bk = [m[0] - u[0] * 8, m[1] - u[1] * 8];
       s += `<polygon points="${f1(m[0])},${f1(m[1])} ${f1(bk[0] + n[0] * 3.6)},${f1(bk[1] + n[1] * 3.6)} ${f1(bk[0] - n[0] * 3.6)},${f1(bk[1] - n[1] * 3.6)}" class="sy-head"/>`;
     }
@@ -416,7 +423,11 @@
             else if (nz(wv[u]) && nz(wv[w])) kind = 'n';
             else kind = nz(wv[u]) ? 'h' : 'v';
           }
-          return add(`par|${kind}`, { type: 'par', kind }, e);
+          // d: which diagonal the glide runs along (+: along H+V, −: along H−V);
+          // ±(¼,¼) are the same diagonal, (¼,−¼) the other one
+          const sgn = (v) => Math.sign(M.mod1(v + 0.5) - 0.5);
+          const diag = kind === 'd' ? (sgn(wv[u]) * sgn(wv[w]) < 0 ? '-' : '+') : '';
+          return add(`par|${kind}${diag}`, { type: 'par', kind, diag }, e);
         }
         const normal = d.dir[u] !== 0 ? 'H' : 'V';
         const inPlane = normal === 'H' ? w : u;
@@ -435,7 +446,19 @@
     const hit = (grp) => grp.members.some((m) => isSel(m.oi, m.ci));
     const cls = (grp) => (opts.selOp == null ? '' : hit(grp) ? ' is-sel' : ' is-dim');
     const colourOf = (grp) => colours[opts.selOp != null && hit(grp) ? opts.selOp : Math.min(...grp.ois)];
-    const wrap = (grp, inner) => `<g class="el${cls(grp)}" style="--c:${colourOf(grp)}"><title>${F.esc(SGX.geometry.sentence(grp.members[0].d))}</title>${inner}</g>`;
+    const titleOf = (grp) => {
+      if (grp.kind !== 'e') return SGX.geometry.sentence(grp.members[0].d);
+      // one sentence per glide vector (at its lowest height)
+      const byGlide = new Map();
+      grp.members.forEach((m) => {
+        const k = m.d.intrinsic.map((v) => (+v).toFixed(4)).join();
+        const prev = byGlide.get(k);
+        if (!prev || M.mod1(m.d.location.x0[view]) < M.mod1(prev.location.x0[view])) byGlide.set(k, m.d);
+      });
+      const parts = [...byGlide.values()].map((d) => SGX.geometry.sentence(d).replace(/\.$/, ''));
+      return 'Double glide plane e: ' + parts.join('; ');
+    };
+    const wrap = (grp, inner) => `<g class="el${cls(grp)}" style="--c:${colourOf(grp)}"><title>${F.esc(titleOf(grp))}</title>${inner}</g>`;
     const all = [...groups.values()];
 
     // planes perpendicular to the drawing: one line per position, symbol by priority
@@ -452,9 +475,18 @@
       const grp = { ...list[0], ois: new Set(list.flatMap((x) => [...x.ois])), members: list.flatMap((x) => x.members) };
       used.add('plane-' + kind);
       const [A, B] = grp.type === 'plH' ? [P(grp.c, 0), P(grp.c, 1)] : [P(0, grp.c), P(1, grp.c)];
+      // d arrows at the quarter points, or between them where a point symbol
+      // (inversion centre, axis ⊥ drawing) sits on the line there
+      let at = [0.25, 0.5, 0.75];
+      if (kind === 'd') {
+        const onLine = (t) => all.some((x) => (x.type === 'inv' || x.type === 'perp') &&
+          (grp.type === 'plH' ? Math.abs(M.mod1(x.p - grp.c + 0.5) - 0.5) < 1e-6 && Math.abs(x.q - t) < 0.03
+            : Math.abs(M.mod1(x.q - grp.c + 0.5) - 0.5) < 1e-6 && Math.abs(x.p - t) < 0.03));
+        if (at.some(onLine)) at = [0.125, 0.375, 0.625, 0.875];
+      }
       out.push(wrap(grp, line(A, B, 'sy-hit-line') +
         line(A, B, `sy-plane${kind === 'm' ? ' mirror' : ''}`, DASH[kind] ? ` stroke-dasharray="${DASH[kind]}"` : '') +
-        (kind === 'd' ? dArrows(A, B, dSign(grp.members[0].d, grp.type === 'plH' ? w : u)) : '')));
+        (kind === 'd' ? dArrows(A, B, dSign(grp.members[0].d, grp.type === 'plH' ? w : u), at) : '')));
     });
 
     // 2-fold axes in the drawing plane: arrows outside the cell at both ends;
@@ -495,30 +527,64 @@
           [X, Y - 16, 'middle'], [X, Y + 25, 'middle'], [X, Y - 28, 'middle'], [X, Y + 37, 'middle']] });
     });
 
-    // planes parallel to the drawing: nested corner "L" below left of the origin
-    const KORD = { m: 0, h: 1, v: 2, n: 3, d: 4 };
-    const par = all.filter((x) => x.type === 'par').sort((a, b) => KORD[a.kind] - KORD[b.kind]);
+    // planes parallel to the drawing: nested corner "L" below left of the origin.
+    // A glide along H and one along V at the same heights are one double
+    // glide plane e: a single "L" with an arrow on each leg.
+    const KORD = { m: 0, h: 1, v: 2, e: 3, n: 4, d: 5 };
+    let par = all.filter((x) => x.type === 'par');
+    // a glide in the same plane as a mirror is not drawn (the mirror has priority)
+    const mDepths = new Set(par.filter((x) => x.kind === 'm').flatMap((x) => x.depths.map((v) => M.mod1(v).toFixed(4))));
+    par = par.map((x) => {
+      if (x.kind === 'm') return x;
+      const keep = x.members.filter((m) => !mDepths.has(M.mod1(m.d.location.x0[view]).toFixed(4)));
+      if (keep.length === x.members.length) return x;
+      return { ...x, members: keep, ois: new Set(keep.map((m) => m.oi)), depths: keep.map((m) => m.d.location.x0[view]) };
+    }).filter((x) => x.members.length);
+    const ph = par.find((x) => x.kind === 'h'), pv = par.find((x) => x.kind === 'v');
+    if (ph && pv && heightLabel(ph.depths) === heightLabel(pv.depths)) {
+      const e = { ...ph, kind: 'e', ois: new Set([...ph.ois, ...pv.ois]), depths: [...ph.depths, ...pv.depths],
+        members: [...ph.members, ...pv.members] };
+      par = par.filter((x) => x !== ph && x !== pv).concat(e);
+    }
+    par.sort((a, b) => KORD[a.kind] - KORD[b.kind] || (a.diag === '-') - (b.diag === '-'));
     const [Ox, Oy] = P(0, 0);
-    par.forEach((x, i) => {
+    // a d-plane along the other diagonal would cross the diagonal arrow of a
+    // nested symbol, so it gets a corner of its own above the nested ones
+    const apart = par.length > 1 ? par.filter((x) => x.diag === '-') : [];
+    const nested = par.filter((x) => !apart.includes(x));
+    const slots = [...nested.map((x, i) => [x, i, nested.length, 0]), ...apart.map((x, k) => [x, 0, 1, k + 1])];
+    slots.forEach(([x, i, nCount, up]) => {
       const S0 = 30, inset = 10 * i;
-      const bx = Ox - 96 + uH[0] * inset + uV[0] * inset, by = Oy + 96 + uH[1] * inset + uV[1] * inset;
+      const bx = Ox - 96 + uH[0] * inset + uV[0] * inset + uV[0] * 52 * up;
+      const by = Oy + 96 + uH[1] * inset + uV[1] * inset + uV[1] * 52 * up;
       const s = S0 - inset;
       const mirror = x.kind === 'm';
-      used.add(mirror ? 'corner-m' : 'corner-g');
+      used.add(mirror ? 'corner-m' : x.kind === 'e' ? 'corner-e' : 'corner-g');
       const vEnd = [bx + uV[0] * s, by + uV[1] * s];
       let inner = `<rect x="${f1(bx - 4)}" y="${f1(by - s - 4)}" width="${f1(s + 10)}" height="${f1(s + 8)}" class="sy-hit"/>` +
         `<path d="M ${f1(vEnd[0])} ${f1(vEnd[1])} L ${f1(bx)} ${f1(by)} L ${f1(bx + uH[0] * s)} ${f1(by + uH[1] * s)}" class="sy-corner${mirror ? ' mirror' : ''}"/>`;
-      if (!mirror) {
-        const dir = x.kind === 'h' ? uH : x.kind === 'v' ? uV : unit([uH[0] + uV[0], uH[1] + uV[1]]);
-        const len = x.kind === 'h' || x.kind === 'v' ? s + 4 : s * 0.95;
-        const to = [bx + dir[0] * len, by + dir[1] * len];
+      const arrow = (dir, len, from = [bx, by]) => {
+        const to = [from[0] + dir[0] * len, from[1] + dir[1] * len];
         const nx = -dir[1], ny = dir[0], back = [to[0] - dir[0] * 7, to[1] - dir[1] * 7];
-        inner += line([bx, by], back, 'sy-corner-arrow') +
+        return line(from, back, 'sy-corner-arrow') +
           `<polygon points="${f1(to[0])},${f1(to[1])} ${f1(back[0] + nx * 3.5)},${f1(back[1] + ny * 3.5)} ${f1(back[0] - nx * 3.5)},${f1(back[1] - ny * 3.5)}" class="sy-head"/>`;
-      }
+      };
+      if (x.kind === 'e') inner += arrow(uH, s + 4) + arrow(uV, s + 4);
+      else if (x.kind === 'h' || x.kind === 'v') inner += arrow(x.kind === 'h' ? uH : uV, s + 4);
+      else if (x.diag === '-') {
+        // d along the other diagonal: from the top of the vertical leg towards the end of the horizontal one
+        const from = [bx + uV[0] * s * 0.8, by + uV[1] * s * 0.8], end = [bx + uH[0] * s * 0.8, by + uH[1] * s * 0.8];
+        inner += arrow(unit([end[0] - from[0], end[1] - from[1]]), Math.hypot(end[0] - from[0], end[1] - from[1]), from);
+      } else if (!mirror) inner += arrow(unit([uH[0] + uV[0], uH[1] + uV[1]]), s * 0.95);
       const lab = heightLabel(x.depths);
+      // area taken by the symbol and its height (keeps pale neighbour images off it)
+      const xs = [bx, vEnd[0], bx + uH[0] * s + (lab ? 30 : 4)], ys = [by + 4, vEnd[1] - (lab ? 16 : 6)];
+      const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      out.cornerBox = out.cornerBox
+        ? [Math.min(out.cornerBox[0], box[0]), Math.min(out.cornerBox[1], box[1]), Math.max(out.cornerBox[2], box[2]), Math.max(out.cornerBox[3], box[3])]
+        : box;
       if (lab) {
-        inner += par.length > 1 && i === 0
+        inner += nCount > 1 && i === 0
           ? `<text x="${f1(vEnd[0])}" y="${f1(vEnd[1] - 5)}" class="sy-small" text-anchor="middle">${lab}</text>`
           : `<text x="${f1(bx + uH[0] * s + 8)}" y="${f1(by + 5)}" class="sy-small">${lab}</text>`;
       }
@@ -532,8 +598,9 @@
     const items = [];
     const svg = (inner) => `<svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><g class="el" style="--c:var(--text)">${inner}</g></svg>`;
     const pl = (dash, cls = 'sy-plane') => svg(line([2, 12], [32, 12], cls, dash ? ` stroke-dasharray="${dash}"` : ''));
-    const corner = (glide) => svg('<path d="M 6 2 L 6 20 L 24 20" class="sy-corner' + (glide ? '' : ' mirror') + '"/>' +
-      (glide ? line([6, 20], [23, 20], 'sy-corner-arrow') + '<polygon points="30,20 23,16.5 23,23.5" class="sy-head"/>' : ''));
+    const corner = (glide, dbl = false) => svg('<path d="M 6 2 L 6 20 L 24 20" class="sy-corner' + (glide ? '' : ' mirror') + '"/>' +
+      (glide ? line([6, 20], [23, 20], 'sy-corner-arrow') + '<polygon points="30,20 23,16.5 23,23.5" class="sy-head"/>' : '') +
+      (dbl ? line([6, 20], [6, 8], 'sy-corner-arrow') + '<polygon points="6,1 2.5,8 9.5,8" class="sy-head"/>' : ''));
     const list = [
       ['inv', () => svg('<circle cx="17" cy="12" r="3.8" class="sy-inv"/>'), 'Inversion centre'],
       ['lens2', () => svg(lens(17, 12, [0, -1], false)), '2-fold axis'],
@@ -548,6 +615,7 @@
       ['plane-d', () => pl(DASH.d), '<i>d</i>-glide plane'],
       ['corner-m', () => corner(false), 'Mirror plane parallel to the drawing'],
       ['corner-g', () => corner(true), 'Glide plane parallel to the drawing (arrow = shift)'],
+      ['corner-e', () => corner(true, true), '<i>e</i>-glide plane parallel to the drawing (two shifts)'],
     ];
     list.forEach(([k, draw, t]) => { if (used.has(k)) items.push([draw(), t]); });
     items.push([svg('<circle cx="17" cy="12" r="7" class="lg-atom"/>'), 'Atom image (number = operation)']);

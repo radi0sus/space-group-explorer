@@ -1,6 +1,6 @@
 # Space Group Explorer
 
-Interactive explorer for space groups (so far Nos. 1–43 in their standard settings; No. 14 also as P2₁/n and P2₁/a).
+Interactive explorer for space groups (Nos. 1–74 in their standard settings; No. 14 also as P2₁/n and P2₁/a; Nos. 48, 50, 59, 68 and 70 with both origin choices, origin choice 2 first).
 Works offline: open `index.html` in a browser, no server or build step needed.
 
 ## Features

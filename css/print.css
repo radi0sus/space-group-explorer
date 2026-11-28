@@ -61,14 +61,20 @@ body.previewing #app { display: none; }
 .sheet .atom-comma-in .atom-comma-tail { stroke: #fff; }
 
 @media print {
-  @page { size: A4 portrait; margin: 0; }
+  /* page margins here (not as sheet padding) so that a second page gets them too */
+  @page { size: A4 portrait; margin: 14mm 14mm 12mm; }
   html, body { background: #fff !important; height: auto; }
   #app, .browser, .print-bar { display: none !important; }
   .print-view { position: static; overflow: visible; background: #fff; }
   .print-view[hidden] { display: block; }
   #print-sheet { padding: 0; }
-  .sheet { box-shadow: none; margin: 0; width: 210mm; min-height: 0; }
+  .sheet { box-shadow: none; margin: 0; width: auto; min-height: 0; padding: 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* long tables (e.g. 27 Wyckoff positions in Pmmm) run onto a second page:
+     rows stay whole and column heads repeat */
+  .sh-table tr { break-inside: avoid; }
+  .sh-table thead { display: table-header-group; }
+  .sh-foot { break-inside: avoid; margin-top: 3mm; }
 }
 .wy-table td:last-child { white-space: nowrap; }
 

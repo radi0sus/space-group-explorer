@@ -68,7 +68,7 @@
     $('#group-sym').innerHTML = F.symbolHTML(set.symbol, info.system);
     document.title = `${info.number} ${F.symbolText(set.symbol, info.system)} — Space Group Explorer`;
     $('#settings').innerHTML = info.settings.map((s) =>
-      `<button role="radio" data-setting="${s.id}" aria-checked="${s.id === set.id}" title="${F.esc(s.note)}">${F.symbolHTML(s.symbol, info.system)}</button>`).join('');
+      `<button role="radio" data-setting="${s.id}" aria-checked="${s.id === set.id}" title="${F.esc(s.note)}">${F.symbolHTML(s.symbol, info.system)}${s.badge ? ` <small class="set-badge">${F.esc(s.badge)}</small>` : ''}</button>`).join('');
     const facts = [
       cap(info.system),
       `point group ${pgHTML(info.pointGroup)}`,
@@ -409,7 +409,7 @@
       return `<section><h3>${cap(sys)}</h3><div class="browser-grid">${items.map((g) =>
         `<button data-no="${g.number}" title="${F.esc(g.number + '  ' + g.full)}" ${g.available ? '' : 'disabled'} class="${st.info && g.number === st.info.number ? 'current' : ''}">
           <span class="b-no">${g.number}</span><span class="b-sym">${F.symbolHTML(g.symbol, g.system)}</span></button>`).join('')}</div></section>`;
-    }).join('') + '<p class="note">Greyed-out groups are not yet available in this version.</p>';
+    }).join('') + (list.some((g) => !g.available) ? '<p class="note">Greyed-out groups are not yet available in this version.</p>' : '');
   }
 
   function openPrint() {

@@ -582,17 +582,18 @@
 
   /**
    * Parses a condition as worded in the tables, e.g. "k+l = 4n, k, l = 2n",
-   * "h+k, h+l, k+l = 2n" or "hkl: h = 2n+1 or h+k+l = 4n" (parts with a class
+   * "h+k, h+l, k+l = 2n", "hkl: h = 2n+1 or h+k+l = 4n" or
+   * "h, k, l = 4n+2" (any residue; parts with a class
    * prefix such as "0kl:" apply only to that class; parts are separated by "; ").
    */
   function parseConditionText(text) {
     const inClass = (cls, h) => cls.split('').every((c, i) => (c === '0' ? h[i] === 0 : true));
     const parseAlt = (s) => {
       const atoms = [];
-      const re = /([hkl+,\s]+)=\s*(\d+)n(\+1)?/g;
+      const re = /([hkl+,\s]+)=\s*(\d+)n(?:\+(\d+))?/g;
       let m;
       while ((m = re.exec(s))) {
-        const mod = +m[2], res = m[3] ? 1 : 0;
+        const mod = +m[2], res = m[3] ? +m[3] % mod : 0;
         m[1].split(',').map((x) => x.trim()).filter(Boolean).forEach((term) => {
           const coef = HKL.map((c) => (term.split('+').map((x) => x.trim()).includes(c) ? 1 : 0));
           atoms.push((h) => ((((coef[0] * h[0] + coef[1] * h[1] + coef[2] * h[2]) % mod) + mod) % mod) === res);
