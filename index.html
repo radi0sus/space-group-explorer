@@ -36,10 +36,10 @@
             <button data-view="2">along c</button>
           </div>
           <div class="toggles">
-            <label class="chk"><input type="checkbox" role="switch" id="tg-elements" checked> Symmetry elements</label>
-            <label class="chk"><input type="checkbox" role="switch" id="tg-nb" checked> Neighbouring cells</label>
-            <label class="chk"><input type="checkbox" role="switch" id="tg-snap" checked> Snap to special positions</label>
-            <label class="chk"><input type="checkbox" role="switch" id="tg-symh" checked> Heights as ±</label>
+            <label class="chk" title="Show the symmetry elements"><input type="checkbox" role="switch" id="tg-elements" checked> Elements</label>
+            <label class="chk" title="Show atom images in the neighbouring cells"><input type="checkbox" role="switch" id="tg-nb" checked> Neighbours</label>
+            <label class="chk" title="Snap the atom onto special positions while dragging"><input type="checkbox" role="switch" id="tg-snap" checked> Snap</label>
+            <label class="chk" title="Write heights symbolically as +, −, ½+ … instead of numbers"><input type="checkbox" role="switch" id="tg-symh" checked> Heights ±</label>
           </div>
         </div>
         <div class="site-badge" id="site-badge" aria-live="polite"></div>
@@ -72,7 +72,7 @@
   <!-- ============================================================ group browser -->
   <dialog id="browser" class="browser">
     <form method="dialog" class="browser-head">
-      <input type="search" id="browser-q" placeholder="Number or symbol, e.g. 14 or P21/c" autocomplete="off">
+      <input type="search" id="browser-q" placeholder="Number or symbol, e.g. 14 or P21/c" autocomplete="off" inputmode="search">
       <button class="btn ghost" value="close">Close</button>
     </form>
     <div id="browser-list" class="browser-list"></div>
@@ -83,7 +83,7 @@
     <div class="print-bar">
       <span>Print preview — A4 portrait</span>
       <div class="print-opts">
-        <label class="chk"><input type="checkbox" role="switch" id="pp-atom" checked> Include current atom</label>
+        <label class="chk" title="Atom 1 always at the general position 0.18, 0.12, 0.31"><input type="checkbox" role="switch" id="pp-atom" checked> Show atoms</label>
       </div>
       <button class="btn" id="pp-print">Print</button>
       <button class="btn ghost" id="pp-close">Close</button>

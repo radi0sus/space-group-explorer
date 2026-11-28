@@ -55,6 +55,7 @@
       this.centringVectors.forEach((c, ci) =>
         this.ops.forEach((op, oi) => this.allOps.push({ op: op.compose(SymOp.translation(c)).reduced(), oi, ci })));
       this.centrosymmetric = this.ops.some((o) => G.rotationType(o.R) === -1);
+      this.conditionIssues = []; // stored condition wordings that failed the numerical check
       this._buildWyckoff();
     }
 
@@ -295,6 +296,9 @@
         a.basis.forEach((v, k) => (p = M.add(p, M.scale(v, s.x0[k] + s.basis.reduce((acc, bv) => acc + bv[k] * 0.37, 0)))));
         samples.push(p);
       }
+      this.generalConditions();
+      this.wyckoff.forEach((w) => this.specialConditions(w));
+      issues.push(...new Set(this.conditionIssues));
       const seen = new Set();
       samples.forEach((p) => {
         const mult = this.multiplicity(p);
@@ -327,7 +331,10 @@
           const loc = d.location;
           if (!loc) continue;
           if (!this._locHitsCell(loc, inCell)) continue;
-          const key = d.kind + '|' + this._locKey(loc) + '|' + (d.kind === 'inversion' ? '' : d.dir.join(''));
+          // glides with different glide vectors on one plane are kept apart
+          // (b and c on the same plane make a double glide plane e)
+          const gv = d.kind === 'glide' ? '|' + d.intrinsic.map((x) => M.mod1(x).toFixed(4)).join(',') : '';
+          const key = d.kind + '|' + this._locKey(loc) + '|' + (d.kind === 'inversion' ? '' : d.dir.join('')) + gv;
           const prev = els.get(key);
           const len = Math.hypot(...d.intrinsic);
           if (!prev || len < prev.len - 1e-9) els.set(key, { d, oi, ci, key, len });
@@ -421,9 +428,21 @@
         // implied: a parent's conditions, applied to this class, already give it
         const implied = cls.parents.find((pid) => condsOf[pid] &&
           pts.every((h) => condsOf[pid].every((c) => c.test(h)) === allowed.has(keyH(h))));
-        res.push({ cls: cls.id, conds, impliedBy: implied || null, text: condText(cls, conds) });
+        const text = condText(cls, conds);
+        const ov = this._conditionOverride('general', cls.id);
+        // the tables' wording is used when it describes exactly the same reflections
+        const useOv = ov && pts.every((h) => ov.test(h) === allowed.has(keyH(h)));
+        if (ov && !useOv) this.conditionIssues.push(`${cls.id}: table wording "${ov.text}" does not match the computed condition "${text}"`);
+        res.push({ cls: cls.id, conds, impliedBy: implied || null, text: useOv ? ov.text : text });
       });
       return res;
+    }
+
+    /** Wording of a condition taken from the tables, parsed (or null if none is stored). */
+    _conditionOverride(kind, key) {
+      const store = this.setting.conditions && this.setting.conditions[kind];
+      if (!store || store[key] === undefined) return null;
+      return parseConditionText(store[key]);
     }
 
     /**
@@ -460,6 +479,19 @@
         found[cls.id] = conds;
         parts.push({ cls: cls.id, conds, text: condText(cls, conds) });
       });
+      const ov = this._conditionOverride('special', w.letter);
+      if (ov) {
+        // check the stored wording on every reflection allowed by the general conditions
+        const r = [...Array(2 * GRID + 1).keys()].map((i) => i - GRID);
+        let ok = true;
+        for (const h of r) for (const k of r) for (const l of r) {
+          const v = [h, k, l];
+          if ((!h && !k && !l) || !this.isAllowed(v)) continue;
+          if (ov.test(v) !== nonzero(v)) { ok = false; break; }
+        }
+        if (ok) return { none: false, parts: [], text: ov.text, complex: false };
+        this.conditionIssues.push(`${w.mult}${w.letter}: table wording "${ov.text}" does not match the computed extra condition`);
+      }
       if (!parts.length && !complex) return { none: true, parts: [], text: 'no extra conditions' };
       const text = parts.map((x) => `${x.cls}: ${x.text}`).join('; ') + (complex ? (parts.length ? '; ' : '') + 'complex — see the reflection grid' : '');
       return { none: false, parts, text, complex };
@@ -546,6 +578,36 @@
       acc.pop();
     }
     return null;
+  }
+
+  /**
+   * Parses a condition as worded in the tables, e.g. "k+l = 4n, k, l = 2n",
+   * "h+k, h+l, k+l = 2n" or "hkl: h = 2n+1 or h+k+l = 4n" (parts with a class
+   * prefix such as "0kl:" apply only to that class; parts are separated by "; ").
+   */
+  function parseConditionText(text) {
+    const inClass = (cls, h) => cls.split('').every((c, i) => (c === '0' ? h[i] === 0 : true));
+    const parseAlt = (s) => {
+      const atoms = [];
+      const re = /([hkl+,\s]+)=\s*(\d+)n(\+1)?/g;
+      let m;
+      while ((m = re.exec(s))) {
+        const mod = +m[2], res = m[3] ? 1 : 0;
+        m[1].split(',').map((x) => x.trim()).filter(Boolean).forEach((term) => {
+          const coef = HKL.map((c) => (term.split('+').map((x) => x.trim()).includes(c) ? 1 : 0));
+          atoms.push((h) => ((((coef[0] * h[0] + coef[1] * h[1] + coef[2] * h[2]) % mod) + mod) % mod) === res);
+        });
+      }
+      if (!atoms.length) throw new Error('Cannot parse condition: ' + s);
+      return (h) => atoms.every((f) => f(h));
+    };
+    const parts = text.split(/;\s*(?=(?:hkl|0kl|h0l|hk0|h00|0k0|00l):)/).map((part) => {
+      const m = part.match(/^(hkl|0kl|h0l|hk0|h00|0k0|00l):\s*(.*)$/);
+      const cls = m ? m[1] : 'hkl';
+      const alts = (m ? m[2] : part).split(/\s+or\s+/).map(parseAlt);
+      return { cls, test: (h) => alts.some((f) => f(h)) };
+    });
+    return { text, test: (h) => parts.every((p) => !inClass(p.cls, h) || p.test(h)) };
   }
 
   /** "h+l = 2n" style text; single-index conditions with equal modulus are merged ("h, l = 2n"). */

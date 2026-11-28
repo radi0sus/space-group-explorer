@@ -1,6 +1,6 @@
 # Space Group Explorer
 
-Interactive explorer for space groups (so far: No. 14 in the settings P2₁/c, P2₁/n, P2₁/a, unique axis b).
+Interactive explorer for space groups (so far Nos. 1–43 in their standard settings; No. 14 also as P2₁/n and P2₁/a).
 Works offline: open `index.html` in a browser, no server or build step needed.
 
 ## Features
@@ -29,7 +29,10 @@ The Wyckoff table is cross-checked against the special positions computed from t
 the result is shown under *Positions*.
 
 ## Adding a group
-Add an entry to `DETAIL` in `js/data/groups.js` (generators + Wyckoff letters/representatives),
+Add an entry to `DETAIL` in `js/data/groups.js` (generators + Wyckoff letters/representatives).
+Where the tables word a reflection condition differently from the computed one (e.g. `h+k, h+l, k+l = 2n`
+or `h = 2n+1 or h+k+l = 4n`), give the wording under `conditions`; it is checked numerically and only
+shown if it describes exactly the same reflections,
 then run `node tests/engine.test.js` after adding reference values for it.
 
 ## Tests

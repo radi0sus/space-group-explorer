@@ -257,6 +257,31 @@
     `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" class="${cls}"${extra}/>`;
   const unit = (v) => { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; };
 
+  /**
+   * d-glide plane perpendicular to the drawing: small arrowheads along the
+   * line point in the direction of the in-plane glide component that belongs
+   * to the glide vector with +¼ along the viewing axis (as in xfileprep).
+   * The centring makes (g, ¼) and (−g, ¾) the same plane, so the sign is
+   * taken relative to the component along the view.
+   */
+  function dArrows(A, B, sign) {
+    const l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const u = [sign * (B[0] - A[0]) / l, sign * (B[1] - A[1]) / l], n = [-u[1], u[0]];
+    let s = '';
+    for (let k = 1; k <= 3; k++) {
+      const m = [A[0] + (B[0] - A[0]) * k / 4 + u[0] * 4, A[1] + (B[1] - A[1]) * k / 4 + u[1] * 4];
+      const bk = [m[0] - u[0] * 8, m[1] - u[1] * 8];
+      s += `<polygon points="${f1(m[0])},${f1(m[1])} ${f1(bk[0] + n[0] * 3.6)},${f1(bk[1] + n[1] * 3.6)} ${f1(bk[0] - n[0] * 3.6)},${f1(bk[1] - n[1] * 3.6)}" class="sy-head"/>`;
+    }
+    return s;
+  }
+  /** Sign of the d-glide arrows; inPlane = index of the in-plane axis along the line. */
+  function dSign(d, inPlane) {
+    const q3 = (v) => Math.abs(M.mod1(v) - 0.75) < 1e-6;
+    const view = [0, 1, 2].find((i) => i !== inPlane && Math.abs(d.dir[i]) < 1e-9);
+    return (q3(d.intrinsic[inPlane]) ? -1 : 1) * (q3(d.intrinsic[view]) ? -1 : 1);
+  }
+
   /** Lens of two circular arcs, long axis along uV; 2₁ adds hooks running on past the tips. */
   function lens(x, y, uV, screw, k = 1) {
     const u = uV, w = [-uV[1], uV[0]];
@@ -428,7 +453,8 @@
       used.add('plane-' + kind);
       const [A, B] = grp.type === 'plH' ? [P(grp.c, 0), P(grp.c, 1)] : [P(0, grp.c), P(1, grp.c)];
       out.push(wrap(grp, line(A, B, 'sy-hit-line') +
-        line(A, B, `sy-plane${kind === 'm' ? ' mirror' : ''}`, DASH[kind] ? ` stroke-dasharray="${DASH[kind]}"` : '')));
+        line(A, B, `sy-plane${kind === 'm' ? ' mirror' : ''}`, DASH[kind] ? ` stroke-dasharray="${DASH[kind]}"` : '') +
+        (kind === 'd' ? dArrows(A, B, dSign(grp.members[0].d, grp.type === 'plH' ? w : u)) : '')));
     });
 
     // 2-fold axes in the drawing plane: arrows outside the cell at both ends;

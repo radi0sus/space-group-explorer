@@ -9,6 +9,10 @@
   const M = SGX.math;
   const F = SGX.fmt;
 
+  // Atom 1 on the sheet always sits at this general position, so the printed
+  // projections never show an atom that was moved onto a special site.
+  const START_ATOM = [0.18, 0.12, 0.31];
+
   function sheetHTML(st, { includeAtom }) {
     const g = st.group;
     const info = g.info;
@@ -18,7 +22,7 @@
     const order = info.system === 'orthorhombic' ? [2, 0, 1] : [1, 2, 0];
     const views = order.map((v) => {
       const r = SGX.diagram.render({
-        group: g, view: v, beta: st.beta, atom: includeAtom ? st.atom : null,
+        group: g, view: v, beta: st.beta, atom: includeAtom ? START_ATOM : null,
         showElements: true, selOp: null, colours, symbolicHeights: st.symbolicHeights, neighbours: true,
       });
       return `<figure><svg class="diagram print-diagram" viewBox="${r.viewBox}">${r.svg}</svg>
@@ -45,7 +49,7 @@
     }).join('');
 
     const gen = st.general.length ? st.general.map((r) =>
-      `<tr><td>${F.hklHTML(r.cls)}</td><td>${F.condHTML(r.text)}</td><td>${r.conds.map((c) => c.sources.map((s) => `${F.causeIcon(s.type, 12)} ${s.type === 'centring' ? `<i>${g.setting.centring}</i>` : s.symbol}`).join(' ')).join(' ')}${r.impliedBy ? ` (from ${F.hklHTML(r.impliedBy)})` : ''}</td></tr>`).join('')
+      `<tr><td>${F.hklHTML(r.cls)}</td><td>${F.condHTML(r.text)}</td><td>${SGX.panels.causeChips(r).map((s) => `${F.causeIcon(s.type, 12)} ${s.type === 'centring' ? `<i>${g.setting.centring}</i>` : s.symbol}`).join(' ')}${r.impliedBy ? ` (from ${F.hklHTML(r.impliedBy)})` : ''}</td></tr>`).join('')
       : '<tr><td colspan="3">none</td></tr>';
 
     const layers = [[1, 0], [2, 0], [0, 0]].map(([fixed, value]) => {
@@ -68,11 +72,13 @@
         </div>
       </header>
       <section class="sh-figs">${views}</section>
-      <p class="small">Origin bottom left. Numbers on atoms refer to the operations; heights give the coordinate along the viewing direction; a raised comma next to the number marks mirror-image copies.</p>
+      <p class="small">Origin bottom left.${includeAtom ? ' Atom 1 at x, y, z = 0.18, 0.12, 0.31 (general position).' : ''} Numbers on atoms refer to the operations; heights give the coordinate along the viewing direction; a raised comma next to the number marks mirror-image copies.</p>
       <section class="sh-cols">
         <div>
           <h2>Symmetry operations</h2>
-          <table class="sh-table">${ops}</table>
+          <table class="sh-table">
+            <thead><tr><th></th><th>Element</th><th>General position</th></tr></thead>
+            <tbody>${ops}</tbody></table>
           ${centrings}
           <h2>Reflection conditions</h2>
           <table class="sh-table">${gen}</table>
@@ -93,5 +99,5 @@
 
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-  SGX.print = { sheetHTML };
+  SGX.print = { START_ATOM, sheetHTML };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -51,7 +51,8 @@
    * "c x,¼,z", "1̄ 0,0,0", "t(½,½,0)".
    */
   function opSymbolHTML(d) {
-    const v = (w) => '(' + w.map((x) => M.fmtFrac(x)).join(',') + ')';
+    // screw and glide parts are written with components in [0, 1), as in the tables: d(¼,0,¾)
+    const v = (w) => '(' + w.map((x) => M.fmtFrac(M.mod1(x))).join(',') + ')';
     const loc = d.location ? G.locationText(d.location).replace(/([xyz])/g, '<i>$1</i>') : '';
     switch (d.kind) {
       case 'identity': return '1';
@@ -244,6 +245,16 @@
 
   // ---------------------------------------------------------- Reflections
 
+  /** Distinct causes of a class's conditions (several centring vectors show as one chip). */
+  function causeChips(r) {
+    const out = [];
+    r.conds.forEach((c) => c.sources.forEach((s) => {
+      const key = s.type === 'centring' ? 'centring' : s.type + '|' + s.symbol;
+      if (!out.some((o) => o.key === key)) out.push({ ...s, key });
+    }));
+    return out;
+  }
+
   function conditionsHTML(st) {
     const g = st.group;
     const gen = st.general;
@@ -251,8 +262,8 @@
       <li class="${r.impliedBy ? 'implied' : ''}">
         <span class="cls">${F.hklHTML(r.cls)}</span>
         <span class="cond">${F.condHTML(r.text)}</span>
-        <span class="why">${r.conds.map((c) => c.sources.map((s) =>
-          `<span class="why-chip">${F.causeIcon(s.type)}${s.type === 'centring' ? `<i>${g.setting.centring}</i> centring` : s.symbol}</span>`).join('')).join('')}
+        <span class="why">${causeChips(r, g).map((s) =>
+          `<span class="why-chip">${F.causeIcon(s.type)}${s.type === 'centring' ? `<i>${g.setting.centring}</i> centring` : s.symbol}</span>`).join('')}
           ${r.impliedBy ? `<span class="follows">follows from ${F.hklHTML(r.impliedBy)}</span>` : ''}</span>
       </li>`).join('') : '<li class="none">No general conditions — every reflection can occur.</li>';
 
@@ -273,7 +284,7 @@
     return `
       <section class="block">
         <h3>Reflection conditions</h3>
-        <p class="note">Reflections violating a condition are systematically absent for every structure in this group.</p>
+        <p class="note">Reflections violating a condition are absent for every structure in this group.</p>
         <ul class="cond-list">${rows}</ul>
         <h4>Only for atoms on special positions</h4>
         <ul class="cond-list special">${spec}</ul>
@@ -289,15 +300,18 @@
     }).join('');
     return `
       ${conditionsHTML(st)}
-      <section class="block">
+      <section class="block refl-layer">
         <h3>Reciprocal lattice layer</h3>
         <div class="layer-bar">
           <div class="seg">${layerBtns}</div>
           <label class="layer-n">n = <button class="step" data-act="layer-n" data-d="-1" aria-label="Previous layer">−</button>
             <output>${r.value}</output>
             <button class="step" data-act="layer-n" data-d="1" aria-label="Next layer">+</button></label>
-          <label class="chk"><input type="checkbox" role="switch" data-act="sizes" ${r.sizes ? 'checked' : ''}> Spot size from atom 1</label>
+          <label class="chk" title="Spot size from the structure factor of atom 1 and its images"><input type="checkbox" role="switch" data-act="sizes" ${r.sizes ? 'checked' : ''}> Spots from atom 1</label>
         </div>
+      </section>
+      <div class="refl-split">
+      <section class="block refl-grid">
         <div class="rl-wrap"><svg id="rl-grid" class="rl" role="img" aria-label="Reflections in the selected layer"></svg></div>
         <div class="rl-legend">
           <span>${F.causeIcon('centring')} centring</span>
@@ -307,12 +321,13 @@
           <span class="muted">Index grid, not to scale.</span>
         </div>
       </section>
-      <section class="block" id="refl-detail">${reflectionDetailHTML(st)}</section>`;
+      <section class="block refl-detail" id="refl-detail">${reflectionDetailHTML(st)}</section>
+      </div>`;
   }
 
   function reflectionDetailHTML(st) {
     const h = st.refl.sel;
-    if (!h) return '<p class="note">Tap a reflection to see why it is present or absent.</p>';
+    if (!h) return '<h3>Reflection</h3><p class="note">Tap a reflection in the layer to see why it is present or absent, with its phasor (Argand) diagram.</p>';
     const g = st.group;
     const causes = g.absenceCauses(h);
     const orbit = g.orbit(st.atom);
@@ -339,17 +354,17 @@
     }
     return `
       <h3>Reflection ${hText}</h3>
-      ${verdict}
       <div class="phasor-row">
         <svg class="phasor" viewBox="${ph.viewBox}" role="img" aria-label="Phasor sum">${ph.svg}</svg>
         <div class="phasor-text">
+          ${verdict}
           <p class="formula">F(<i>hkl</i>) = Σ<sub>j</sub> exp[2${PI}<i>i</i>(<i>hx<sub>j</sub></i> + <i>ky<sub>j</sub></i> + <i>lz<sub>j</sub></i>)]</p>
-          <p class="note">Each coloured arrow is one atom image (unit length, angle 2${PI}<b>h</b>·<b>r</b>). The thick arrow is their sum. Drag the atom in the cell and watch it change.</p>
+          <p class="note">Each coloured arrow is one atom image (unit length, angle 2${PI}<b>h</b>·<b>r</b>), the thick arrow is their sum. Drag the atom and watch it change.</p>
           <ul class="ph-list">${orbit.map((o) => `<li>${swatch(st.colours[o.oi], o.oi + 1)} φ = ${(((M.dot(h, o.pos) % 1) + 1) % 1 * 360).toFixed(0)}°</li>`).join('')}</ul>
         </div>
       </div>`;
   }
 
-  SGX.panels = { condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
+  SGX.panels = { causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
 
 })(typeof window !== 'undefined' ? window : globalThis);

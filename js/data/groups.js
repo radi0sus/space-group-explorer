@@ -387,6 +387,7 @@
       settings: [{
         id: 'F222', symbol: 'F222', full: 'F 2 2 2', note: 'standard setting', centring: 'F',
         generators: ['-x,-y,z', '-x,y,-z'],
+        conditions: { general: { hkl: 'h+k, h+l, k+l = 2n' } },
         wyckoff: [
           { letter: 'a', mult: 4, rep: '0,0,0' },
           { letter: 'b', mult: 4, rep: '0,0,1/2' },
@@ -492,6 +493,171 @@
         generators: ['-x,-y,z+1/2', 'x+1/2,-y,z'],
         wyckoff: [
           { letter: 'a', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    30: {
+      settings: [{
+        id: 'Pnc2', symbol: 'Pnc2', full: 'P n c 2', note: 'standard setting', centring: 'P',
+        generators: ['-x,-y,z', 'x,-y+1/2,z+1/2'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,0,z' },
+          { letter: 'b', mult: 2, rep: '1/2,0,z' },
+          { letter: 'c', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    31: {
+      settings: [{
+        id: 'Pmn21', symbol: 'Pmn21', full: 'P m n 21', note: 'standard setting', centring: 'P',
+        generators: ['-x+1/2,-y,z+1/2', 'x+1/2,-y,z+1/2'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,y,z' },
+          { letter: 'b', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    32: {
+      settings: [{
+        id: 'Pba2', symbol: 'Pba2', full: 'P b a 2', note: 'standard setting', centring: 'P',
+        generators: ['-x,-y,z', 'x+1/2,-y+1/2,z'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,0,z' },
+          { letter: 'b', mult: 2, rep: '0,1/2,z' },
+          { letter: 'c', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    33: {
+      settings: [{
+        id: 'Pna21', symbol: 'Pna21', full: 'P n a 21', note: 'standard setting', centring: 'P',
+        generators: ['-x,-y,z+1/2', 'x+1/2,-y+1/2,z'],
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    34: {
+      settings: [{
+        id: 'Pnn2', symbol: 'Pnn2', full: 'P n n 2', note: 'standard setting', centring: 'P',
+        generators: ['-x,-y,z', 'x+1/2,-y+1/2,z+1/2'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,0,z' },
+          { letter: 'b', mult: 2, rep: '0,1/2,z' },
+          { letter: 'c', mult: 4, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    35: {
+      settings: [{
+        id: 'Cmm2', symbol: 'Cmm2', full: 'C m m 2', note: 'standard setting', centring: 'C',
+        generators: ['-x,-y,z', 'x,-y,z'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,0,z' },
+          { letter: 'b', mult: 2, rep: '0,1/2,z' },
+          { letter: 'c', mult: 4, rep: '1/4,1/4,z' },
+          { letter: 'd', mult: 4, rep: 'x,0,z' },
+          { letter: 'e', mult: 4, rep: '0,y,z' },
+          { letter: 'f', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    36: {
+      settings: [{
+        id: 'Cmc21', symbol: 'Cmc21', full: 'C m c 21', note: 'standard setting', centring: 'C',
+        generators: ['-x,-y,z+1/2', 'x,-y,z+1/2'],
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,y,z' },
+          { letter: 'b', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    37: {
+      settings: [{
+        id: 'Ccc2', symbol: 'Ccc2', full: 'C c c 2', note: 'standard setting', centring: 'C',
+        generators: ['-x,-y,z', 'x,-y,z+1/2'],
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,0,z' },
+          { letter: 'b', mult: 4, rep: '0,1/2,z' },
+          { letter: 'c', mult: 4, rep: '1/4,1/4,z' },
+          { letter: 'd', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    38: {
+      settings: [{
+        id: 'Amm2', symbol: 'Amm2', full: 'A m m 2', note: 'standard setting', centring: 'A',
+        generators: ['-x,-y,z', 'x,-y,z'],
+        wyckoff: [
+          { letter: 'a', mult: 2, rep: '0,0,z' },
+          { letter: 'b', mult: 2, rep: '1/2,0,z' },
+          { letter: 'c', mult: 4, rep: 'x,0,z' },
+          { letter: 'd', mult: 4, rep: '0,y,z' },
+          { letter: 'e', mult: 4, rep: '1/2,y,z' },
+          { letter: 'f', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    39: {
+      settings: [{
+        id: 'Aem2', symbol: 'Aem2', full: 'A e m 2', note: 'standard setting (formerly Abm2)', centring: 'A',
+        generators: ['-x,-y,z', 'x,-y+1/2,z'],
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,0,z' },
+          { letter: 'b', mult: 4, rep: '1/2,0,z' },
+          { letter: 'c', mult: 4, rep: 'x,1/4,z' },
+          { letter: 'd', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    40: {
+      settings: [{
+        id: 'Ama2', symbol: 'Ama2', full: 'A m a 2', note: 'standard setting', centring: 'A',
+        generators: ['-x,-y,z', 'x+1/2,-y,z'],
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,0,z' },
+          { letter: 'b', mult: 4, rep: '1/4,y,z' },
+          { letter: 'c', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    41: {
+      settings: [{
+        id: 'Aea2', symbol: 'Aea2', full: 'A e a 2', note: 'standard setting (formerly Aba2)', centring: 'A',
+        generators: ['-x,-y,z', 'x+1/2,-y+1/2,z'],
+        conditions: { special: { a: 'hkl: h+k = 2n' } },
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,0,z' },
+          { letter: 'b', mult: 8, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    42: {
+      settings: [{
+        id: 'Fmm2', symbol: 'Fmm2', full: 'F m m 2', note: 'standard setting', centring: 'F',
+        generators: ['-x,-y,z', 'x,-y,z'],
+        conditions: { general: { hkl: 'h+k, h+l, k+l = 2n' } },
+        wyckoff: [
+          { letter: 'a', mult: 4, rep: '0,0,z' },
+          { letter: 'b', mult: 8, rep: '1/4,1/4,z' },
+          { letter: 'c', mult: 8, rep: '0,y,z' },
+          { letter: 'd', mult: 8, rep: 'x,0,z' },
+          { letter: 'e', mult: 16, rep: 'x,y,z' },
+        ],
+      }],
+    },
+    43: {
+      settings: [{
+        id: 'Fdd2', symbol: 'Fdd2', full: 'F d d 2', note: 'standard setting', centring: 'F',
+        // (4) given explicitly so that its translation part is the one in the tables
+        generators: ['-x,-y,z', 'x+1/4,-y+1/4,z+1/4', '-x+1/4,y+1/4,z+1/4'],
+        conditions: {
+          general: { hkl: 'h+k, h+l, k+l = 2n', '0kl': 'k+l = 4n, k, l = 2n', h0l: 'h+l = 4n, h, l = 2n' },
+          special: { a: 'hkl: h = 2n+1 or h+k+l = 4n' },
+        },
+        wyckoff: [
+          { letter: 'a', mult: 8, rep: '0,0,z' },
+          { letter: 'b', mult: 16, rep: 'x,y,z' },
         ],
       }],
     },

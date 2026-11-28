@@ -65,7 +65,7 @@ const REF = {
   'P212121': { ops: ["x,y,z","-x+1/2,-y,z+1/2","-x,y+1/2,-z+1/2","x+1/2,-y+1/2,-z"], general: {"h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: null, shelx: "LATT -1\nSYMM 1/2-X, -Y, 1/2+Z\nSYMM -X, 1/2+Y, 1/2-Z\nSYMM 1/2+X, 1/2-Y, -Z", inv: 0 },
   'C2221': { ops: ["x,y,z","-x,-y,z+1/2","-x,y,-z+1/2","x,-y,-z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"0kl: l = 2n","b":"h0l: l = 2n"}, shelx: "LATT -7\nSYMM -X, -Y, 1/2+Z\nSYMM -X, Y, 1/2-Z\nSYMM X, -Y, -Z", inv: 0 },
   'C222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":"","k":"hk0: h = 2n"}, shelx: "LATT -7\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
-  'F222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"k+l = 2n; h+l = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"h, k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":""}, shelx: "LATT -4\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
+  'F222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"h+k, h+l, k+l = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"h, k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":""}, shelx: "LATT -4\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
   'I222': { ops: ["x,y,z","-x,-y,z","-x,y,-z","x,-y,-z"], general: {"hkl":"h+k+l = 2n","0kl":"k+l = 2n","h0l":"h+l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":"","i":"","j":""}, shelx: "LATT -2\nSYMM -X, -Y, Z\nSYMM -X, Y, -Z\nSYMM X, -Y, -Z", inv: 0 },
   'I212121': { ops: ["x,y,z","-x+1/2,-y,z+1/2","-x,y+1/2,-z+1/2","x+1/2,-y+1/2,-z"], general: {"hkl":"h+k+l = 2n","0kl":"k+l = 2n","h0l":"h+l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"0kl: k = 2n","b":"h0l: h = 2n","c":"hk0: h = 2n"}, shelx: "LATT -2\nSYMM 1/2-X, -Y, 1/2+Z\nSYMM -X, 1/2+Y, 1/2-Z\nSYMM 1/2+X, 1/2-Y, -Z", inv: 0 },
   'Pmm2': { ops: ["x,y,z","-x,-y,z","x,-y,z","-x,y,z"], general: {}, special: {"a":"","b":"","c":"","d":"","e":"","f":"","g":"","h":""}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM X, -Y, Z\nSYMM -X, Y, Z", inv: 0 },
@@ -73,6 +73,21 @@ const REF = {
   'Pcc2': { ops: ["x,y,z","-x,-y,z","x,-y,z+1/2","-x,y,z+1/2"], general: {"0kl":"l = 2n","h0l":"l = 2n","00l":"l = 2n"}, special: {"a":"hkl: l = 2n","b":"hkl: l = 2n","c":"hkl: l = 2n","d":"hkl: l = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM X, -Y, 1/2+Z\nSYMM -X, Y, 1/2+Z", inv: 0 },
   'Pma2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y,z","-x+1/2,y,z"], general: {"h0l":"h = 2n","h00":"h = 2n"}, special: {"a":"hkl: h = 2n","b":"hkl: h = 2n","c":""}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM 1/2+X, -Y, Z\nSYMM 1/2-X, Y, Z", inv: 0 },
   'Pca21': { ops: ["x,y,z","-x,-y,z+1/2","x+1/2,-y,z","-x+1/2,y,z+1/2"], general: {"0kl":"l = 2n","h0l":"h = 2n","h00":"h = 2n","00l":"l = 2n"}, special: null, shelx: "LATT -1\nSYMM -X, -Y, 1/2+Z\nSYMM 1/2+X, -Y, Z\nSYMM 1/2-X, Y, 1/2+Z", inv: 0 },
+  // orthorhombic 30–43 (cross-checked against the tables)
+  'Pnc2': { ops: ["x,y,z","-x,-y,z","x,-y+1/2,z+1/2","-x,y+1/2,z+1/2"], general: {"0kl":"k+l = 2n","h0l":"l = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: k+l = 2n","b":"hkl: k+l = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM X, 1/2-Y, 1/2+Z\nSYMM -X, 1/2+Y, 1/2+Z", inv: 0 },
+  'Pmn21': { ops: ["x,y,z","-x+1/2,-y,z+1/2","x+1/2,-y,z+1/2","-x,y,z"], general: {"h0l":"h+l = 2n","h00":"h = 2n","00l":"l = 2n"}, special: {"a":""}, shelx: "LATT -1\nSYMM 1/2-X, -Y, 1/2+Z\nSYMM 1/2+X, -Y, 1/2+Z\nSYMM -X, Y, Z", inv: 0 },
+  'Pba2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y+1/2,z","-x+1/2,y+1/2,z"], general: {"0kl":"k = 2n","h0l":"h = 2n","h00":"h = 2n","0k0":"k = 2n"}, special: {"a":"hkl: h+k = 2n","b":"hkl: h+k = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM 1/2+X, 1/2-Y, Z\nSYMM 1/2-X, 1/2+Y, Z", inv: 0 },
+  'Pna21': { ops: ["x,y,z","-x,-y,z+1/2","x+1/2,-y+1/2,z","-x+1/2,y+1/2,z+1/2"], general: {"0kl":"k+l = 2n","h0l":"h = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: null, shelx: "LATT -1\nSYMM -X, -Y, 1/2+Z\nSYMM 1/2+X, 1/2-Y, Z\nSYMM 1/2-X, 1/2+Y, 1/2+Z", inv: 0 },
+  'Pnn2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y+1/2,z+1/2","-x+1/2,y+1/2,z+1/2"], general: {"0kl":"k+l = 2n","h0l":"h+l = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: h+k+l = 2n","b":"hkl: h+k+l = 2n"}, shelx: "LATT -1\nSYMM -X, -Y, Z\nSYMM 1/2+X, 1/2-Y, 1/2+Z\nSYMM 1/2-X, 1/2+Y, 1/2+Z", inv: 0 },
+  'Cmm2': { ops: ["x,y,z","-x,-y,z","x,-y,z","-x,y,z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n"}, special: {"a":"","b":"","c":"hkl: h = 2n","d":"","e":""}, shelx: "LATT -7\nSYMM -X, -Y, Z\nSYMM X, -Y, Z\nSYMM -X, Y, Z", inv: 0 },
+  'Cmc21': { ops: ["x,y,z","-x,-y,z+1/2","x,-y,z+1/2","-x,y,z"], general: {"hkl":"h+k = 2n","0kl":"k = 2n","h0l":"h, l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":""}, shelx: "LATT -7\nSYMM -X, -Y, 1/2+Z\nSYMM X, -Y, 1/2+Z\nSYMM -X, Y, Z", inv: 0 },
+  'Ccc2': { ops: ["x,y,z","-x,-y,z","x,-y,z+1/2","-x,y,z+1/2"], general: {"hkl":"h+k = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"h+k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: l = 2n","b":"hkl: l = 2n","c":"hkl: k+l = 2n"}, shelx: "LATT -7\nSYMM -X, -Y, Z\nSYMM X, -Y, 1/2+Z\nSYMM -X, Y, 1/2+Z", inv: 0 },
+  'Amm2': { ops: ["x,y,z","-x,-y,z","x,-y,z","-x,y,z"], general: {"hkl":"k+l = 2n","0kl":"k+l = 2n","h0l":"l = 2n","hk0":"k = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"","c":"","d":"","e":""}, shelx: "LATT -5\nSYMM -X, -Y, Z\nSYMM X, -Y, Z\nSYMM -X, Y, Z", inv: 0 },
+  'Aem2': { ops: ["x,y,z","-x,-y,z","x,-y+1/2,z","-x,y+1/2,z"], general: {"hkl":"k+l = 2n","0kl":"k, l = 2n","h0l":"l = 2n","hk0":"k = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: k = 2n","b":"hkl: k = 2n","c":""}, shelx: "LATT -5\nSYMM -X, -Y, Z\nSYMM X, 1/2-Y, Z\nSYMM -X, 1/2+Y, Z", inv: 0 },
+  'Ama2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y,z","-x+1/2,y,z"], general: {"hkl":"k+l = 2n","0kl":"k+l = 2n","h0l":"h, l = 2n","hk0":"k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: h = 2n","b":""}, shelx: "LATT -5\nSYMM -X, -Y, Z\nSYMM 1/2+X, -Y, Z\nSYMM 1/2-X, Y, Z", inv: 0 },
+  'Aea2': { ops: ["x,y,z","-x,-y,z","x+1/2,-y+1/2,z","-x+1/2,y+1/2,z"], general: {"hkl":"k+l = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"hkl: h+k = 2n"}, shelx: "LATT -5\nSYMM -X, -Y, Z\nSYMM 1/2+X, 1/2-Y, Z\nSYMM 1/2-X, 1/2+Y, Z", inv: 0 },
+  'Fmm2': { ops: ["x,y,z","-x,-y,z","x,-y,z","-x,y,z"], general: {"hkl":"h+k, h+l, k+l = 2n","0kl":"k, l = 2n","h0l":"h, l = 2n","hk0":"h, k = 2n","h00":"h = 2n","0k0":"k = 2n","00l":"l = 2n"}, special: {"a":"","b":"hkl: h = 2n","c":"","d":""}, shelx: "LATT -4\nSYMM -X, -Y, Z\nSYMM X, -Y, Z\nSYMM -X, Y, Z", inv: 0 },
+  'Fdd2': { ops: ["x,y,z","-x,-y,z","x+1/4,-y+1/4,z+1/4","-x+1/4,y+1/4,z+1/4"], general: {"hkl":"h+k, h+l, k+l = 2n","0kl":"k+l = 4n, k, l = 2n","h0l":"h+l = 4n, h, l = 2n","hk0":"h, k = 2n","h00":"h = 4n","0k0":"k = 4n","00l":"l = 4n"}, special: {"a":"hkl: h = 2n+1 or h+k+l = 4n"}, shelx: "LATT -4\nSYMM -X, -Y, Z\nSYMM 1/4+X, 1/4-Y, 1/4+Z\nSYMM 1/4-X, 1/4+Y, 1/4+Z", inv: 0 },
 };
 
 for (const [id, ref] of Object.entries(REF)) {
@@ -115,6 +130,14 @@ for (const [id, ref] of Object.entries(REF)) {
   check('locate(½,½,½) finds a special position', loc && loc.wyckoff.mult === g.order / 2, loc ? loc.wyckoff.mult + loc.wyckoff.letter : 'none');
   const sn = g.snap([0.49, 0.02, 0.51]);
   check('snap near (½,0,½)', sn && sn.wyckoff.mult === g.order / 2, sn ? sn.p.map((x) => x.toFixed(3)).join(',') : 'none');
+}
+
+// a stored table wording that disagrees with the computation must be reported
+{
+  const info = SGX.data.catalogue.find((g) => g.number === 32);
+  const bad = { ...info.settings[0], conditions: { general: { '0kl': 'k+l = 2n' }, special: { a: 'hkl: h = 2n' } } };
+  const issues = new SGX.SpaceGroup(info, bad).verifyWyckoff();
+  check('wrong table wordings are flagged', issues.length === 2, issues.join('; '));
 }
 
 // parser edge cases

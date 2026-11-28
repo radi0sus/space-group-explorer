@@ -54,7 +54,7 @@
     st.openOps.clear();
     st.openSets.clear();
     const l0 = st.group.locate(st.atom);
-    st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : [0.18, 0.12, 0.31];
+    st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : SGX.print.START_ATOM.slice();
     st.refl.sel = null;
     store.set('setting', { number, id: setting.id });
     renderAll();
@@ -344,7 +344,20 @@
 
     // group browser
     const dlg = $('#browser');
-    $('#btn-browse').addEventListener('click', () => { renderBrowser(''); dlg.showModal(); $('#browser-q').value = ''; });
+    // On touch devices the search field is not focused when the browser
+    // opens, so the on-screen keyboard only appears when the user taps it.
+    const touch = () => window.matchMedia('(pointer: coarse)').matches;
+    $('#btn-browse').addEventListener('click', () => {
+      renderBrowser('');
+      const q = $('#browser-q');
+      q.value = '';
+      // a disabled field is skipped when the dialog picks what to focus
+      q.disabled = touch();
+      dlg.showModal();
+      q.disabled = false;
+      const cur = $('#browser-list .current');
+      if (cur) cur.scrollIntoView({ block: 'center' });
+    });
     $('#browser-q').addEventListener('input', (ev) => renderBrowser(ev.target.value));
     $('#browser-list').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-no]');
