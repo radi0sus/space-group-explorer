@@ -23,6 +23,7 @@
     opSet: 'all',
     openOps: new Set(),
     openSets: new Set(),   // centring sets unfolded in the "All sets" view
+    openPosSets: new Set(), // centring sets unfolded in the list of equivalent positions
     tab: 'ops',
     refl: { fixed: 1, value: 0, range: 6, sizes: true, sel: null },
     general: [],
@@ -53,6 +54,7 @@
     st.opSet = 'all';
     st.openOps.clear();
     st.openSets.clear();
+    st.openPosSets.clear();
     const l0 = st.group.locate(st.atom);
     st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : SGX.print.START_ATOM.slice();
     st.refl.sel = null;
@@ -75,6 +77,7 @@
       cap(info.system),
       `point group: ${pgHTML(info.pointGroup)}`,
       `Laue class: ${pgHTML(info.laue)}`,
+      `Patterson: ${pattersonSym(g)}`,
       g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric',
       `full symbol: <span class="full-sym">${F.symbolHTML(set.full, info.system)}</span>`,
       F.esc(set.note),
@@ -141,7 +144,7 @@
   let lastTab = null;
   function renderTab() {
     document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
-    ['ops', 'pos', 'refl'].forEach((t) => ($(`#tab-${t}`).hidden = t !== st.tab));
+    ['ops', 'pos', 'refl', 'patt'].forEach((t) => ($(`#tab-${t}`).hidden = t !== st.tab));
     const body = $(`#tab-${st.tab}`);
     // re-rendering the same tab (layer step, unfolding a set …) keeps its scroll position
     const sameTab = lastTab === st.tab;
@@ -154,6 +157,7 @@
     if (st.tab === 'ops') body.innerHTML = PN.opsHTML(st);
     if (st.tab === 'pos') body.innerHTML = PN.positionsHTML(st);
     if (st.tab === 'refl') { body.innerHTML = PN.reflectionsHTML(st); renderGrid(); }
+    if (st.tab === 'patt') body.innerHTML = PN.pattersonHTML(st);
     if (keep) {
       const el = body.querySelector(`[data-act="coord"][data-i="${keep.i}"][type="${keep.type}"]`);
       if (el) el.focus({ preventScroll: true });
@@ -201,6 +205,10 @@
       keepScroll(() => {
         renderDiagram();
         if (st.tab === 'pos') updatePositions();
+        if (st.tab === 'patt') {
+          const list = $('#patt-live');
+          if (list) list.innerHTML = PN.harkerRowsHTML(st); else renderTab();
+        }
         if (st.tab === 'refl') {
           // conditions list highlights the current special site; grid sizes and phasors follow the atom
           const body = $('#tab-refl');
@@ -215,6 +223,10 @@
   }
 
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const pattersonSym = (g) => {
+    const ps = g.pattersonSymbol();
+    return F.symbolHTML(ps.symbol, g.system) + (ps.alt ? ` (${F.symbolHTML(ps.alt, g.system)})` : '');
+  };
   const pgHTML = (pg) => pg.replace(/-(\d)/g, '<span class="bar">$1</span>');
 
   // ----------------------------------------------------------- atom moves
@@ -358,6 +370,16 @@
         const ci = +t.dataset.ci;
         st.openSets.has(ci) ? st.openSets.delete(ci) : st.openSets.add(ci);
         renderTab();
+      } else if (act === 'toggle-pos-set') {
+        const ci = +t.dataset.ci;
+        st.openPosSets.has(ci) ? st.openPosSets.delete(ci) : st.openPosSets.add(ci);
+        // only the list is rebuilt, the coordinate inputs stay as they are
+        keepScroll(() => {
+          const live = $('#pos-live');
+          if (live) live.innerHTML = PN.positionsLiveHTML(st); else renderTab();
+          const b = document.querySelector(`#pos-live [data-act="toggle-pos-set"][data-ci="${ci}"]`);
+          if (b) b.focus({ preventScroll: true });
+        });
       } else if (act === 'toggle-op') {
         const k = t.dataset.key;
         st.openOps.has(k) ? st.openOps.delete(k) : st.openOps.add(k);
@@ -476,6 +498,7 @@
 
   // ------------------------------------------------------------------ boot
   st.tab = store.get('tab', 'ops');
+  if (!['ops', 'pos', 'refl', 'patt'].includes(st.tab)) st.tab = 'ops';
   initEvents();
   initDiagramDrag();
   const saved = store.get('setting', null);

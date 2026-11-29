@@ -497,6 +497,85 @@
       return { none: false, parts, text, complex };
     }
 
+    // ---------------------------------------------------------------- Patterson
+
+    /**
+     * Patterson symmetry: the Laue class combined with the lattice centring,
+     * written as in the tables ("P-1", "P 1 2/m 1", "Cmmm"). For A- and
+     * B-centred orthorhombic settings the standard symbol is given as `alt`.
+     */
+    pattersonSymbol() {
+      const L = this.setting.centring;
+      if (this.system === 'triclinic') return { symbol: 'P-1', alt: null };
+      if (this.system === 'monoclinic') {
+        const ax = this.uniqueAxisVector();
+        return { symbol: `${L} ${ax.map((v) => (v ? '2/m' : '1')).join(' ')}`, alt: null };
+      }
+      return { symbol: `${L}mmm`, alt: L === 'A' || L === 'B' ? 'Cmmm' : null };
+    }
+
+    /** Linear parts of the Patterson group (±R of every operation). */
+    _pattersonRotations() {
+      if (this._pR) return this._pR;
+      const out = [];
+      this.ops.forEach((o) => [o.R, o.R.map((r) => r.map((x) => -x))].forEach((R) => {
+        if (!out.some((S) => M.matEq(S, R))) out.push(R);
+      }));
+      return (this._pR = out);
+    }
+
+    /** Distinct Patterson-equivalent copies of vector u inside the cell. */
+    pattersonOrbit(u) {
+      const out = [];
+      this._pattersonRotations().forEach((R) => this.centringVectors.forEach((c) => {
+        const q = M.add(M.matVec(R, u), c).map(M.mod1);
+        if (!out.some((o) => o.every((x, i) => M.isInt(x - q[i], 1e-6)))) out.push(q);
+      }));
+      return out;
+    }
+
+    /**
+     * Harker vectors: for every operation (k) of the (0,0,0)+ set the vector
+     * from image (k) to atom 1, u = x − W_k·x. Vectors between any other pair
+     * of symmetry-related atoms are copies of these under the Patterson
+     * symmetry. Per family: the symbolic map x → u, whether it lies on a
+     * Harker plane or line, how many equivalent peaks there are in the cell
+     * and the weight of each (number of atom pairs, general position).
+     * The bookkeeping adds up to N² vectors for N atoms per cell.
+     */
+    harker() {
+      if (this._harker) return this._harker;
+      const N = this.order;
+      const xg = [0.1372, 0.2913, 0.4187]; // a general position
+      const imgs = this.allOps.map((e) => e.op.apply(xg));
+      const same = (a, b) => a.every((x, i) => M.isInt(x - b[i], 1e-6));
+      const diffs = [];
+      imgs.forEach((a) => imgs.forEach((b) => diffs.push(M.sub(a, b).map(M.mod1))));
+      const weightOf = (u) => diffs.filter((d) => same(d, u)).length;
+
+      const families = [];
+      this.ops.forEach((op, oi) => {
+        if (oi === 0) return;
+        const A = M.I3().map((r, i) => r.map((x, j) => x - op.R[i][j]));
+        const map = new SymOp(A, op.t.map((x) => M.mod1(-x)));
+        const u0 = map.apply(xg).map(M.mod1);
+        const orbit = this.pattersonOrbit(u0);
+        const dup = families.find((f) => f.orbit.some((q) => same(q, u0)));
+        if (dup) { dup.ops.push(oi); return; }
+        const fixed = [0, 1, 2].filter((i) => A[i].every((x) => Math.abs(x) < M.EPS));
+        const kind = fixed.length === 2 ? 'line' : fixed.length === 1 ? 'plane' : 'general';
+        families.push({ oi, ops: [oi], map, kind, fixed, weight: weightOf(u0), peaks: orbit.length, orbit });
+      });
+      const centring = this.centringVectors.slice(1);
+      const total = N + centring.length * N + families.reduce((s, f) => s + f.weight * f.peaks, 0);
+      return (this._harker = { N, families, centring, total });
+    }
+
+    /** Is the vector u (mod 1) the origin or a centring vector of the Patterson cell? */
+    pattersonLatticePoint(u) {
+      return this.centringVectors.findIndex((c) => u.every((x, i) => M.isInt(x - c[i], 1e-5)));
+    }
+
     /** SHELX LATT/SYMM cards for this setting. */
     shelxCards() {
       const latt = { P: 1, I: 2, R: 3, F: 4, A: 5, B: 6, C: 7 }[this.setting.centring] * (this.centrosymmetric ? 1 : -1);

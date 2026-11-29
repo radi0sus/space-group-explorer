@@ -58,6 +58,18 @@
       return `<figure><svg class="rl print-rl" viewBox="${r.viewBox}">${r.svg}</svg><figcaption>${F.hklHTML(lbl)} layer</figcaption></figure>`;
     }).join('');
 
+    // Harker vectors (from image k to atom 1), as in the Patterson tab
+    const h = g.harker();
+    const ps = g.pattersonSymbol();
+    const pSym = F.symbolHTML(ps.symbol, info.system) + (ps.alt ? ` (${F.symbolHTML(ps.alt, info.system)})` : '');
+    const harker = h.families.length
+      ? `<div class="sh-hv">${h.families.map((f) => `<div class="hv-item">
+          <span class="hv-n">${f.ops.map((k) => `<span class="op-badge" style="--c:${colours[k]}">${k + 1}</span>`).join('')}</span>
+          <span class="trip">${F.fmtTriplet(f.map)}</span>
+          <span class="hv-s">${SGX.panels.sectionHTML(f)}</span>
+          <span class="hv-pw">${f.peaks} × ${f.weight}</span></div>`).join('')}</div>`
+      : '<p class="small">None: only one atom per cell.</p>';
+
     const centrings = g.centringVectors.length > 1
       ? `<p class="small">Centring: ${g.centringVectors.map((c) => '(' + c.map((x) => M.fmtFrac(x)).join(',') + ')+').join(' ')}</p>` : '';
 
@@ -68,7 +80,7 @@
         <div class="sh-sym">${F.symbolHTML(set.symbol, info.system)}</div>
         <div class="sh-meta">
           <div>Full symbol ${F.symbolHTML(set.full, info.system)} · ${F.esc(set.note)}</div>
-          <div>${cap(info.system)} · point group ${F.pgHTML(info.pointGroup)} · ${g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric'} · ${g.order} general positions</div>
+          <div>${cap(info.system)} · point group ${F.pgHTML(info.pointGroup)} · Patterson ${pSym} · ${g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric'} · ${g.order} general positions</div>
         </div>
       </header>
       <section class="sh-figs">${views}</section>
@@ -92,6 +104,10 @@
           <div class="sh-layers">${layers}</div>
           <p class="small">${F.causeIcon('centring', 12)} centring ${F.causeIcon('screw', 12)} screw axis ${F.causeIcon('glide', 12)} glide plane — systematically absent.</p>
         </div>
+      </section>
+      <section class="sh-harker">
+        <h2>Harker vectors <span class="h2-note">(Patterson ${pSym}; origin peak ${h.N}${h.centring.length ? `, ${h.centring.length} centring peak${h.centring.length > 1 ? 's' : ''}` : ''}; ${h.N}² = ${h.N * h.N} vectors; vector <b>x</b> − W<sub><i>k</i></sub><b>x</b>, where it lies, copies × weight)</span></h2>
+        ${harker}
       </section>
       <footer class="sh-foot">Space Group Explorer · computed from the generators ${set.generators.map((x) => `(${F.esc(x)})`).join(', ')}</footer>
     </article>`;

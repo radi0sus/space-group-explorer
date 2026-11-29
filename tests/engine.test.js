@@ -181,5 +181,29 @@ for (const [id, ref] of Object.entries(REF)) {
 const p = SGX.SymOp.parse('1/2+y, -x, z-1/4');
 check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.toTriplet('ascii'));
 
+// Patterson: symmetry symbols as in the tables, Harker vectors, and the
+// bookkeeping origin + centring + Harker peaks = N² for every setting
+{
+  const sym = (id) => { const s = make(id).pattersonSymbol(); return s.symbol + (s.alt ? ` (${s.alt})` : ''); };
+  check('Patterson symmetry P-1', sym('P-1') === 'P-1');
+  check('Patterson symmetry P21/c', sym('P121/c1') === 'P 1 2/m 1');
+  check('Patterson symmetry C2/c', sym('C12/c1') === 'C 1 2/m 1');
+  check('Patterson symmetry Aem2', sym('Aem2') === 'Ammm (Cmmm)');
+  check('Patterson symmetry Pnma', sym('Pnma') === 'Pmmm');
+
+  const fam = (id) => make(id).harker().families.map((f) => `${f.map.toTriplet('ascii')}|${f.kind}|${f.peaks}x${f.weight}`);
+  const h14 = fam('P121/c1');
+  check('Harker vectors P21/c', JSON.stringify(h14) === JSON.stringify(['2x,1/2,2z+1/2|plane|2x2', '2x,2y,2z|general|4x1', '0,2y+1/2,1/2|line|2x2']), h14.join('; '));
+  const h19 = fam('P212121');
+  check('Harker planes P212121', h19.every((f) => f.includes('|plane|4x1')) && h19.length === 3, h19.join('; '));
+
+  const bad = [];
+  SGX.data.catalogue.forEach((info) => info.settings.forEach((s) => {
+    const h = new SGX.SpaceGroup(info, s).harker();
+    if (h.total !== h.N * h.N) bad.push(`${s.id}: ${h.total} ≠ ${h.N * h.N}`);
+  }));
+  check('Patterson vectors add up to N² in every setting', !bad.length, bad.join('; '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);
