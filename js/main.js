@@ -109,7 +109,8 @@
     $('#site-badge').classList.toggle('special', !!loc && loc.wyckoff.dof < 3);
 
     const v = st.view;
-    $('#depth-label').innerHTML = `<i>${'xyz'[v]}</i> (depth)`;
+    // in the Patterson view the slider still moves atom A, it does not pick a layer of the map
+    $('#depth-label').innerHTML = st.patterson ? `atom A: <i>${'xyz'[v]}</i>` : `<i>${'xyz'[v]}</i> (depth)`;
     $('#depth').value = M.mod1(st.atom[v]);
     $('#depth-out').textContent = F.fmtNum(M.mod1(st.atom[v]));
     document.querySelectorAll('#view-seg button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.view === v));
@@ -255,6 +256,14 @@
   }
   let dragInput = null; // range input currently moved by the user
 
+  // Sliders stick to 0, ¼, ½, ¾ and 1 when they come close; the zone is
+  // narrow (±0.008), so values like 0.24 or 0.26 can still be set.
+  const sliderSnap = (v) => {
+    if (!st.snap) return v;
+    const m = [0, 0.25, 0.5, 0.75, 1].find((q) => Math.abs(v - q) < 0.008);
+    return m == null ? v : m;
+  };
+
   function setAtom(p, { snap = st.snap } = {}) {
     let q = p.slice();
     if (snap) {
@@ -345,7 +354,7 @@
     $('#tg-symh').addEventListener('change', (ev) => { st.symbolicHeights = ev.target.checked; renderDiagram(); });
     $('#depth').addEventListener('input', (ev) => {
       const p = st.atom.slice();
-      p[st.view] = +ev.target.value;
+      p[st.view] = sliderSnap(+ev.target.value);
       setAtom(p);
     });
 
@@ -427,8 +436,9 @@
     panel.addEventListener('input', (ev) => {
       const t = ev.target;
       if (t.dataset.act !== 'coord') return;
-      const v = parseFloat(t.value);
+      let v = parseFloat(t.value);
       if (!isFinite(v)) return;
+      if (t.type === 'range') v = sliderSnap(v);
       const p = st.atom.slice();
       p[+t.dataset.i] = v;
       setAtom(p, { snap: false });

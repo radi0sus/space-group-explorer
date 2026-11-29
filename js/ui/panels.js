@@ -164,7 +164,7 @@
       <label class="coord">
         <span>${'xyz'[i]}</span>
         <input type="number" inputmode="decimal" step="0.01" data-act="coord" data-i="${i}" value="${(+p[i].toFixed(4))}">
-        <input type="range" min="0" max="1" step="0.005" data-act="coord" data-i="${i}" value="${M.mod1(p[i])}">
+        <input type="range" min="0" max="1" step="0.005" list="quarters" data-act="coord" data-i="${i}" value="${M.mod1(p[i])}">
       </label>`).join('');
 
     const issues = st.wyIssues;

@@ -52,7 +52,8 @@
         </div>
         <div class="depth-row">
           <label for="depth" id="depth-label">y</label>
-          <input type="range" id="depth" min="0" max="1" step="0.005">
+          <input type="range" id="depth" min="0" max="1" step="0.005" list="quarters">
+          <datalist id="quarters"><option value="0"></option><option value="0.25"></option><option value="0.5"></option><option value="0.75"></option><option value="1"></option></datalist>
           <output id="depth-out"></output>
           <span class="hint">Drag any atom, or tap the cell to move it there.</span>
         </div>

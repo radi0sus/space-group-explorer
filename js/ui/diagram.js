@@ -258,7 +258,7 @@
     const { u, w, view } = fr;
     const used = new Set(['p-mode']);
     const P = (a, b) => fr.toXY(a, b);
-    const bands = [], notes = [];
+    const bands = [], notes = [], sections = []; // sections: Harker planes and lines, for the peak rings
     const UVW = ['u', 'v', 'w'];
     const edge = (vals) => { const out = []; vals.forEach((v) => { out.push(v); if (v < 1e-6) out.push(1); }); return out; };
     const uniq = (vals) => [...new Set(vals.map((v) => (+M.mod1(v)).toFixed(5)))].map(Number);
@@ -273,12 +273,16 @@
       const sel = selOn && f.ops.includes(opts.selOp);
       const cls = selOn ? (sel ? ' is-sel' : ' is-dim') : '';
       const ttl = `<title>Harker ${f.kind} from operation ${f.oi + 1}</title>`;
+      sections.push({ kind: f.kind, fixed: f.fixed, at: copies.map((c) => f.fixed.map((i) => c[i])) });
       const vline = (a, kind) => `<line class="hs-${kind}${cls}" x1="${P(a, 0)[0].toFixed(1)}" y1="${P(a, 0)[1].toFixed(1)}" x2="${P(a, 1)[0].toFixed(1)}" y2="${P(a, 1)[1].toFixed(1)}">${ttl}</line>`;
       const hline = (b, kind) => `<line class="hs-${kind}${cls}" x1="${P(0, b)[0].toFixed(1)}" y1="${P(0, b)[1].toFixed(1)}" x2="${P(1, b)[0].toFixed(1)}" y2="${P(1, b)[1].toFixed(1)}">${ttl}</line>`;
       if (f.kind === 'plane') {
         const i = f.fixed[0];
-        used.add('p-plane');
-        if (i === view) notes.push({ text: `Harker plane ${UVW[i]} = ${vals(i).map((v) => M.fmtFrac(v)).join(', ')} lies in the drawing plane`, cls });
+        if (i !== view) used.add('p-plane'); // drawn as a band only when it cuts the drawing
+        if (i === view) {
+          // parallel to the drawing: mark the peaks that lie on it (see below)
+          used.add(`p-par=${UVW[i]}=${vals(i).map((v) => M.fmtFrac(v)).join(', ')}`);
+        }
         else if (i === u) edge(vals(i)).forEach((a) => bands.push(vline(a, 'plane')));
         else edge(vals(i)).forEach((b) => bands.push(hline(b, 'plane')));
       } else {
@@ -327,9 +331,18 @@
         const cls = (lattice ? ' pk-origin' : '') + (selOn ? (sel ? ' is-sel' : ' is-dim') : '');
         const r = 3 + 13 * Math.sqrt(wsum / N);
         const [X, Y] = P(sp.a, sp.b);
+        // on a Harker plane parallel to the drawing? (same height as the plane)
+        const near = (a, b) => Math.abs(M.mod1(a - b + 0.5) - 0.5) < 1e-4;
+        const onSec = (kind) => !lattice && sp.list.some((x) => sections.some((sc) => sc.kind === kind &&
+          sc.at.some((vals) => vals.every((v, n) => near(x.pos[sc.fixed[n]], v)))));
+        const onPlane = onSec('plane'), onLine = onSec('line');
+        if (onPlane) used.add('p-ring-plane');
+        if (onLine) used.add('p-ring-line');
         const ttl = sp.list.map((x) => `${x.pos.map((v) => fmtDepth(v) || '0').join(', ')} · weight ${x.weight}` +
           ([...x.fams].some((f) => f > 0) ? ` · from (${[...x.fams].filter((f) => f > 0).map((f) => f + 1).join(', ')})` : ' · origin/centring')).join('\n');
         out.push(`<g class="pk${cls}" style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
+          (onLine ? `<circle class="pk-ring line" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + (onPlane ? 7.5 : 4)).toFixed(1)}"/>` : '') +
+          (onPlane ? `<circle class="pk-ring" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 4).toFixed(1)}"/>` : '') +
           `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${r.toFixed(1)}"/></g>`);
         discs.push([X, Y]);
         if (showHeights) {
@@ -743,7 +756,11 @@
       items.push([ps + '<g class="pk pk-origin" style="--c:var(--text)"><circle cx="17" cy="12" r="8"/></g></svg>', 'Origin or centring peak']);
       items.push([ps + '<g class="pk" style="--c:var(--op-2)"><circle cx="11" cy="12" r="4"/></g><g class="pk" style="--c:var(--op-2)"><circle cx="25" cy="12" r="7"/></g></svg>', 'Peak (colour = operation k, area = weight)']);
       if (used.has('p-plane')) items.push([ps + '<line class="hs-plane" x1="2" y1="12" x2="32" y2="12"/></svg>', 'Harker plane']);
-      if (used.has('p-line')) items.push([ps + '<line class="hs-line" x1="2" y1="12" x2="32" y2="12"/><circle class="hs-point" cx="17" cy="12" r="7" style="opacity:0"/></svg>', 'Harker line (a ring where it runs along the view)']);
+      const par = [...used].filter((k) => k.startsWith('p-par=')).map((k) => { const [, ax, val] = k.split('='); return `<i>${ax}</i> = ${val}`; });
+      if (used.has('p-ring-plane')) items.push([ps + '<g class="pk" style="--c:var(--op-2)"><circle class="pk-ring" cx="17" cy="12" r="9"/><circle cx="17" cy="12" r="5"/></g></svg>',
+        `Peak on a Harker plane${par.length ? ` (${par.join(', ')} lies in the drawing plane)` : ''}`]);
+      if (used.has('p-line')) items.push([ps + '<line class="hs-line" x1="2" y1="12" x2="32" y2="12"/></svg>', 'Harker line (a ring where it runs along the view)']);
+      if (used.has('p-ring-line')) items.push([ps + '<g class="pk" style="--c:var(--op-2)"><circle class="pk-ring line" cx="17" cy="12" r="9"/><circle cx="17" cy="12" r="5"/></g></svg>', 'Peak on a Harker line']);
       if (used.has('p-atom')) items.push([ps + '<g class="atom p-atom" style="--c:var(--text)"><circle class="body" cx="17" cy="12" r="8"/><text class="atom-no small" x="17" y="15">A</text></g></svg>', 'Atom A (drag it to move the peaks)']);
       return items.map(([g, t]) => `<span class="lg-item">${g}<span>${t}</span></span>`).join('');
     }

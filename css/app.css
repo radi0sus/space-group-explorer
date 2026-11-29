@@ -590,3 +590,6 @@ pre.code {
 i.var { font-style: italic; }
 .hv-gen { text-decoration: line-through; opacity: 0.7; }
 .hv-list li.merged .hv-vec, .hv-list li.merged .hv-sec, .hv-list li.merged .hv-el { opacity: 0.5; }
+.pk-ring { fill: none !important; stroke: var(--op-3) !important; stroke-width: 2.5 !important; stroke-opacity: 0.85; }
+.pk.is-dim .pk-ring { stroke-opacity: 0.25; }
+.pk-ring.line { stroke: var(--op-5) !important; }
