@@ -303,7 +303,7 @@
 
     // peaks, projected: peaks at different heights over the same point share a disc
     const peaks = g.pattersonPeaks(opts.atom || xg);
-    const N = g.order;
+    const N = g.orbit(opts.atom || xg).length; // distinct atoms: weights are counts of atom pairs
     const spots = new Map();
     peaks.forEach((pk) => {
       edge([pk.pos[u]]).forEach((a) => edge([pk.pos[w]]).forEach((b) => {
@@ -320,8 +320,9 @@
       .forEach((sp) => {
         const wsum = sp.list.reduce((s, x) => s + x.weight, 0);
         const lead = sp.list.reduce((m, x) => (x.weight > m.weight ? x : m), sp.list[0]);
-        const k = famOf(lead);
-        const lattice = !isFinite(k);
+        // origin and centring peaks stay dark, also where site operations meet there
+        const lattice = sp.list.some((x) => g.pattersonLatticePoint(x.pos) >= 0);
+        const k = lattice ? 0 : famOf(lead);
         const sel = selOn && sp.list.some((x) => x.fams.has(opts.selOp));
         const cls = (lattice ? ' pk-origin' : '') + (selOn ? (sel ? ' is-sel' : ' is-dim') : '');
         const r = 3 + 13 * Math.sqrt(wsum / N);

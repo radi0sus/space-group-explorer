@@ -621,11 +621,13 @@
     }
 
     /**
-     * All Patterson peaks in the cell [0,1)³ for an atom at p: every ordered
-     * pair of images (i, j) gives the vector W_i·p − W_j·p. Identical vectors
-     * are merged; `weight` counts the pairs, `fams` the operations k with
-     * W_j⁻¹W_i ≡ W_k (0 = origin or centring peak), so each peak can be
-     * coloured like the Harker family it belongs to.
+     * All Patterson peaks in the cell [0,1)³ for an atom at p. On a special
+     * position several operations give the same atom, so only the m distinct
+     * atoms of the orbit are paired: m² vectors in all. Identical vectors are
+     * merged; `weight` counts the atom pairs, `fams` the operations k with
+     * W_j⁻¹W_i ≡ W_k for any of the operations that produce the two atoms
+     * (0 = origin or centring peak), so a peak where Harker families meet
+     * lists all of them.
      */
     pattersonPeaks(p) {
       if (!this._famTable) {
@@ -633,18 +635,22 @@
           const k = b.op.inverse().compose(a.op);
           return this.ops.findIndex((o) => this._sameCoset(o, k));
         }));
+        this._opIndex = new Map(this.allOps.map((e, i) => [`${e.oi},${e.ci}`, i]));
       }
-      const imgs = this.allOps.map((e) => e.op.apply(p));
+      const atoms = this.orbit(p).map((o) => ({
+        pos: o.pos,
+        idx: [o, ...o.also].map((k) => this._opIndex.get(`${k.oi},${k.ci}`)),
+      }));
       const peaks = [];
       const key = (v) => v.map((x) => Math.round(M.mod1(x) * 1e5) % 1e5).join(',');
       const byKey = new Map();
-      imgs.forEach((a, i) => imgs.forEach((b, j) => {
-        const v = M.sub(a, b).map((x) => { const m = M.mod1(x); return m > 1 - 1e-6 ? 0 : m; });
+      atoms.forEach((a) => atoms.forEach((b) => {
+        const v = M.sub(a.pos, b.pos).map((x) => { const m = M.mod1(x); return m > 1 - 1e-6 ? 0 : m; });
         const k = key(v);
         let pk = byKey.get(k);
         if (!pk) { pk = { pos: v, weight: 0, fams: new Set() }; byKey.set(k, pk); peaks.push(pk); }
         pk.weight++;
-        pk.fams.add(this._famTable[i][j]);
+        a.idx.forEach((i) => b.idx.forEach((j) => pk.fams.add(this._famTable[i][j])));
       }));
       return peaks;
     }

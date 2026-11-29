@@ -406,8 +406,6 @@
           ${lines.length ? `<dt>Harker lines</dt><dd>${chips(lines)}</dd>` : ''}
         </dl>`
       : '<p class="note">No Harker planes or lines in this group: every vector between symmetry-related atoms is general.</p>';
-    // the bookkeeping: every one of the N² atom pairs is one row × its peaks × weight
-    const sum = [`${h.N}`, ...h.centring.map(() => `${h.N}`), ...h.families.map((f) => `${f.peaks}×${f.weight}`)].join(' + ');
     return `
       <section class="block">
         <h3>Patterson function</h3>
@@ -416,9 +414,8 @@
       </section>
       <section class="block">
         <h3>Harker vectors</h3>
-        <p class="note">Vector from image (<i>k</i>) to atom A, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: equivalent copies in the cell × weight of each (atom pairs, general position).</p>
+        <p class="note">Vector from image (<i>k</i>) to atom A, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: copies in the cell × weight of each (number of atom pairs). On a special position the counts for atom A are shown after the arrow.</p>
         <ol class="hv-list" id="patt-live">${harkerRowsHTML(st)}</ol>
-        <p class="note">${h.N} atom${h.N > 1 ? 's' : ''} per cell give ${h.N}² = ${h.N * h.N} vectors, all in the list: ${sum} = ${h.N * h.N}.</p>
       </section>`;
   }
 
@@ -430,26 +427,50 @@
     const p = st.atom;
     const loc = g.locate(p);
     const special = loc && loc.wyckoff.dof < 3;
+    const m = g.orbit(p).length; // distinct atoms per cell
     const vals = h.families.map((f) => f.map.apply(p).map(M.mod1));
+
+    // actual peaks for atom A: lattice peaks (origin, centring) and the rest,
+    // each attributed to the lowest Harker family that reaches it
+    const peaks = g.pattersonPeaks(p);
+    const latticeW = [0, ...h.centring].map(() => 0);
+    const famPeaks = h.families.map(() => []);
+    peaks.forEach((pk) => {
+      const lp = g.pattersonLatticePoint(pk.pos);
+      if (lp >= 0) { latticeW[lp] += pk.weight; return; }
+      const fi = h.families.findIndex((f) => f.ops.some((k) => pk.fams.has(k)));
+      if (fi >= 0) famPeaks[fi].push(pk);
+    });
+    const counts = (list) => {
+      // group by weight: [[n, w], ...]
+      const byW = new Map();
+      list.forEach((pk) => byW.set(pk.weight, (byW.get(pk.weight) || 0) + 1));
+      return [...byW.entries()].map(([w, n]) => [n, w]);
+    };
+    const peaksCell = (gen, here) => (special && gen !== here
+      ? `<span class="hv-gen" title="general position">${gen}</span> → <b>${here}</b>` : gen);
+
     const head = `<li class="hv-head"><span></span><span>Vector</span><span>Lies on</span><span>Peaks</span></li>`;
     const rows = h.families.map((f, fi) => {
       const v = vals[fi];
       const lp = g.pattersonLatticePoint(v);
+      const own = counts(famPeaks[fi]);
       // on special positions vectors can fall onto the origin or onto each other
       let merge = '';
       if (lp === 0) merge = 'at the origin';
       else if (lp > 0) merge = 'on a centring peak';
-      else {
-        const other = h.families.findIndex((o, oj) => oj < fi && g.pattersonOrbit(vals[oj]).some((q) => q.every((x, i) => M.isInt(x - v[i], 1e-5))));
-        if (other >= 0) merge = `same peak as (${h.families[other].oi + 1})`;
+      else if (!own.length) {
+        const other = h.families.findIndex((o, oj) => oj < fi && famPeaks[oj].some((pk) => f.ops.some((k) => pk.fams.has(k))));
+        merge = other >= 0 ? `same peak as (${h.families[other].oi + 1})` : '';
       }
+      const here = own.length ? own.map(([n, w]) => `${n} × ${w}`).join(' + ') : '0';
       const d = g.descr[f.oi];
       const sel = st.selOp === f.oi && (st.selCi == null || st.selCi === 0);
-      return `<li class="${sel ? 'is-sel' : ''}${merge ? ' merged' : ''}">
+      return `<li class="${sel ? 'is-sel' : ''}${special && !own.length ? ' merged' : ''}">
         <button class="hv-op" data-act="sel-op" data-i="${f.oi}" data-ci="0" aria-pressed="${sel}" title="Show operation ${f.oi + 1} in the drawing">${f.ops.map((k) => swatch(col[k], k + 1)).join('')}</button>
         <span class="hv-vec">${F.fmtTriplet(f.map)}</span>
         <span class="hv-sec ${f.kind}">${sectionHTML(f)}</span>
-        <span class="hv-w">${f.peaks} × ${f.weight}</span>
+        <span class="hv-w">${peaksCell(`${f.peaks} × ${f.weight}`, here)}</span>
         <span class="hv-el">${opSymbolHTML(d)}</span>
         <span class="hv-num"><span class="muted">atom A:</span> ${vecHTML(v)}${merge ? ` <span class="hv-merge">${merge}</span>` : ''}</span>
       </li>`;
@@ -463,13 +484,16 @@
           : `<span class="hv-op hv-t"><i>t</i></span>`}
         <span class="hv-vec">${c.map((x) => M.fmtFrac(x)).join('<span class="comma">,</span>')}</span>
         <span class="hv-sec fixed">${i === 0 ? 'origin' : 'centring'}</span>
-        <span class="hv-w">1 × ${h.N}</span>
+        <span class="hv-w">${peaksCell(`1 × ${h.N}`, `1 × ${latticeW[i]}`)}</span>
         <span class="hv-el">${i === 0 ? 'each atom with itself' : `each atom with its copy shifted by <i>t</i>(${c.map((x) => M.fmtFrac(x)).join(',')})`}</span>
         <span class="hv-num"><span class="muted">any atom</span></span>
       </li>`;
     }).join('');
-    const note = special ? `<li class="hv-note">Atom A is on a special position: some vectors coincide and their peaks add up.</li>` : '';
-    return head + fixedRows + rows + note;
+
+    // bookkeeping: every one of the m² atom pairs is counted once
+    const terms = [...latticeW.map((w) => `${w}`), ...famPeaks.flatMap((list) => counts(list).map(([n, w]) => `${n}×${w}`))];
+    const sumNote = `<li class="hv-note">${special ? `Atom A on ${loc.wyckoff.mult}${loc.wyckoff.letter}: ` : ''}${m} atom${m > 1 ? 's' : ''} per cell give ${m}² = ${m * m} vectors: ${terms.join(' + ')} = ${m * m}.</li>`;
+    return head + fixedRows + rows + sumNote;
   }
 
   SGX.panels = { pattersonHTML, harkerRowsHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
