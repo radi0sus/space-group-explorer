@@ -152,12 +152,14 @@ h4 { font-size: 0.9rem; font-weight: 600; margin: 0.8rem 0 0.3rem; color: var(--
 }
 .group-sym { font-size: 2.1rem; font-weight: 300; line-height: 1; }
 .group-meta { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+.settings[hidden] { display: none; }
+.facts > span + span::before { content: "·"; padding: 0 0.45rem; }
 .settings { display: inline-flex; gap: 0.35rem; flex-wrap: wrap; }
 .settings button {
   min-height: 30px; padding: 0 0.7rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted);
 }
 .settings button[aria-checked="true"] { color: var(--text); border-color: var(--text); }
-.facts { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; color: var(--muted); font-size: 0.82rem; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.1rem 0; color: var(--muted); font-size: 0.82rem; }
 .top-actions { margin-left: auto; display: flex; gap: 0.6rem; }
 
 .workspace {

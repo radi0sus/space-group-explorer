@@ -67,14 +67,16 @@
     $('#group-no').textContent = info.number;
     $('#group-sym').innerHTML = F.symbolHTML(set.symbol, info.system);
     document.title = `${info.number} ${F.symbolText(set.symbol, info.system)} — Space Group Explorer`;
-    $('#settings').innerHTML = info.settings.map((s) =>
+    // the choice buttons only make sense when there is something to choose
+    $('#settings').hidden = info.settings.length < 2;
+    $('#settings').innerHTML = info.settings.length < 2 ? '' : info.settings.map((s) =>
       `<button role="radio" data-setting="${s.id}" aria-checked="${s.id === set.id}" title="${F.esc(s.note)}">${F.symbolHTML(s.symbol, info.system)}${s.badge ? ` <small class="set-badge">${F.esc(s.badge)}</small>` : ''}</button>`).join('');
     const facts = [
       cap(info.system),
-      `point group ${pgHTML(info.pointGroup)}`,
-      `Laue class ${pgHTML(info.laue)}`,
+      `point group: ${pgHTML(info.pointGroup)}`,
+      `Laue class: ${pgHTML(info.laue)}`,
       g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric',
-      `full symbol <span class="full-sym">${F.symbolHTML(set.full, info.system)}</span>`,
+      `full symbol: <span class="full-sym">${F.symbolHTML(set.full, info.system)}</span>`,
       F.esc(set.note),
     ];
     $('#facts').innerHTML = facts.map((f) => `<span>${f}</span>`).join('');
@@ -106,10 +108,46 @@
     $('#legend').innerHTML = D.legendHTML(r.used);
   }
 
+  /*
+   * Safari has no scroll anchoring (CSS overflow-anchor), so rewriting parts
+   * of the open tab can make it jump. Around every update we note where a
+   * stable element of the tab sits on screen and scroll back to it afterwards
+   * (and once more in the next frame, as WebKit may scroll late).
+   */
+  function scroller(body) {
+    const oy = getComputedStyle(body).overflowY;
+    return oy === 'auto' || oy === 'scroll' ? body : null; // null: the page scrolls
+  }
+  function keepScroll(fn) {
+    const body = $(`#tab-${st.tab}`);
+    if (!body || body.hidden) return fn();
+    const sc = scroller(body);
+    const top0 = sc ? sc.getBoundingClientRect().top : ($('.tabs') ? $('.tabs').getBoundingClientRect().bottom : 0);
+    const anchor = [...body.querySelectorAll('.block, .refl-detail, .rl-wrap')]
+      .find((el) => el.getBoundingClientRect().bottom > top0 + 1);
+    const y0 = anchor ? anchor.getBoundingClientRect().top : 0;
+    const raw = sc ? sc.scrollTop : window.scrollY;
+    fn();
+    const fix = () => {
+      if (anchor && anchor.isConnected) {
+        const d = anchor.getBoundingClientRect().top - y0;
+        if (Math.abs(d) > 0.5) { if (sc) sc.scrollTop += d; else window.scrollBy(0, d); }
+      } else if (sc) sc.scrollTop = raw; else window.scrollTo(0, raw);
+    };
+    fix();
+    requestAnimationFrame(fix);
+  }
+
+  let lastTab = null;
   function renderTab() {
     document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
     ['ops', 'pos', 'refl'].forEach((t) => ($(`#tab-${t}`).hidden = t !== st.tab));
     const body = $(`#tab-${st.tab}`);
+    // re-rendering the same tab (layer step, unfolding a set …) keeps its scroll position
+    const sameTab = lastTab === st.tab;
+    lastTab = st.tab;
+    const sc = sameTab ? scroller(body) : null;
+    const raw = sc ? sc.scrollTop : null;
     // keep focus/scroll in the positions tab while a slider is being dragged
     const active = document.activeElement;
     const keep = active && body.contains(active) && active.dataset.act === 'coord' ? { i: active.dataset.i, type: active.type } : null;
@@ -120,6 +158,20 @@
       const el = body.querySelector(`[data-act="coord"][data-i="${keep.i}"][type="${keep.type}"]`);
       if (el) el.focus({ preventScroll: true });
     }
+    if (sc && sc.scrollTop !== raw) {
+      sc.scrollTop = raw;
+      requestAnimationFrame(() => { if (sc.scrollTop !== raw) sc.scrollTop = raw; });
+    }
+  }
+
+  /** Marks the special-position rows that contain atom 1, without rebuilding the list. */
+  function markSpecialRows(body) {
+    const rows = body.querySelectorAll('.cond-list.special li[data-letters]');
+    if (!rows.length) return false;
+    const here = st.group.locate(st.atom);
+    const letter = here && here.wyckoff.dof < 3 ? here.wyckoff.letter : null;
+    rows.forEach((li) => li.classList.toggle('is-here', !!letter && li.dataset.letters.split(' ').includes(letter)));
+    return true;
   }
 
   function renderGrid() {
@@ -146,15 +198,19 @@
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
-      renderDiagram();
-      if (st.tab === 'pos') updatePositions();
-      if (st.tab === 'refl') {
-        // conditions list highlights the current special site; grid sizes and phasors follow the atom
-        const body = $('#tab-refl');
-        const sec = body.querySelector('.block');
-        if (sec) sec.outerHTML = PN.conditionsHTML(st);
-        renderGrid();
-      }
+      keepScroll(() => {
+        renderDiagram();
+        if (st.tab === 'pos') updatePositions();
+        if (st.tab === 'refl') {
+          // conditions list highlights the current special site; grid sizes and phasors follow the atom
+          const body = $('#tab-refl');
+          if (!markSpecialRows(body)) {
+            const sec = body.querySelector('.block');
+            if (sec) sec.outerHTML = PN.conditionsHTML(st);
+          }
+          renderGrid();
+        }
+      });
     });
   }
 
@@ -283,7 +339,7 @@
         const node = ev.target.closest('.rl-node');
         if (node) {
           st.refl.sel = [+node.dataset.h, +node.dataset.k, +node.dataset.l];
-          renderGrid();
+          keepScroll(renderGrid);
         }
         return;
       }

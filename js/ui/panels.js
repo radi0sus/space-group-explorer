@@ -276,7 +276,7 @@
     });
     const here = g.locate(st.atom);
     const spec = groups.map((gr) => `
-      <li class="${here && gr.ws.includes(here.wyckoff) ? 'is-here' : ''}">
+      <li class="${here && gr.ws.includes(here.wyckoff) ? 'is-here' : ''}" data-letters="${gr.ws.map((w) => w.letter).join(' ')}">
         <span class="cls">${gr.ws.map((w) => `${w.mult}${w.letter}`).join(', ')}</span>
         <span class="cond">${gr.none ? 'no extra conditions' : condLine(gr.text)}</span>
       </li>`).join('');
