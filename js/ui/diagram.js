@@ -6,6 +6,7 @@
  * Conventions (deliberately simple, origin bottom-left like a math plot):
  *   along a: right = b, up = c
  *   along b: right = a, up = c   (oblique by β, monoclinic unique axis b)
+ *   triclinic: oblique in all three views (reduced cell, all angles ≥ 90°)
  *   along c: right = a, up = b
  */
 (function (root) {
@@ -21,12 +22,29 @@
   const PAD = 128; // margin for axis arrows, neighbouring images and the corner symbols
   const MARGIN = 0.22; // images in neighbouring cells are drawn up to this far outside
 
+  /**
+   * Triclinic cell used for the drawings: all angles non-acute (reduced cell
+   * of type II). Seen along a, b, c the projected cell has the angle
+   * 180° − α*, 180° − β*, 180° − γ* (reciprocal angles).
+   */
+  const TRICLINIC = { alpha: 105, beta: 112, gamma: 102 };
+  const TRICLINIC_PROJ = (() => {
+    const r = (d) => (d * Math.PI) / 180;
+    const [A, B, G] = [TRICLINIC.alpha, TRICLINIC.beta, TRICLINIC.gamma].map(r);
+    const recip = (x, y, z) => (Math.acos((Math.cos(x) * Math.cos(y) - Math.cos(z)) / (Math.sin(x) * Math.sin(y))) * 180) / Math.PI;
+    return [180 - recip(B, G, A), 180 - recip(G, A, B), 180 - recip(A, B, G)];
+  })();
+
   /** Frame for one view: maps fractional in-plane coordinates to SVG and back. */
   function frame(view, opts) {
     const [u, w] = PLANE_AXES[view];
-    // only the monoclinic (b unique) cell is drawn oblique; all other systems up to orthorhombic are rectangular
-    const mono = opts.group && opts.group.info.system === 'monoclinic';
-    const ang = (view === 1 && mono && opts.beta ? opts.beta : 90) * Math.PI / 180;
+    // monoclinic (b unique): oblique by β along b; triclinic: oblique in every view
+    // (reduced cell of type II as in the tables); orthorhombic: rectangular
+    const sys = opts.group && opts.group.info.system;
+    let deg = 90;
+    if (sys === 'monoclinic' && view === 1 && opts.beta) deg = opts.beta;
+    if (sys === 'triclinic') deg = TRICLINIC_PROJ[view];
+    const ang = deg * Math.PI / 180;
     const cx = Math.cos(ang), sy = Math.sin(ang);
     const width = S * (1 + Math.abs(cx)) + 2 * PAD;
     const height = S * sy + 2 * PAD;
