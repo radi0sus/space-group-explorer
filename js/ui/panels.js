@@ -45,6 +45,11 @@
 
   // ----------------------------------------------------------- Operations
 
+  /** Plain description with coordinates, axes and glide letters in italics. */
+  const sentenceHTML = (d) => F.italVars(F.esc(G.sentence(d)))
+    .replace(/(∥|⊥) ([abc])\b/g, '$1 <i>$2</i>')
+    .replace(/^([abcnde]) glide/, '<i>$1</i> glide');
+
   /**
    * Symbol of an operation in the usual notation: symbol, glide or screw
    * vector where needed, location — e.g. "2(0,½,0) ¼,y,¼", "n(½,0,½) x,¼,z",
@@ -85,7 +90,7 @@
         const sel = st.selOp === i && st.selCi === ci;
         const matrix = open ? `<div class="matrix" aria-label="Augmented matrix">${op.toMatrixRows().map((r, ri) =>
           r.map((v, cj) => `<span class="${cj === 3 ? 'm-t' : ''}${ri === 3 ? ' m-last' : ''}">${v}</span>`).join('')).join('')}</div>
-          <p class="op-sentence">${F.esc(G.sentence(d))}</p>` : '';
+          <p class="op-sentence">${sentenceHTML(d)}</p>` : '';
         return `<article class="op-card${sel ? ' is-sel' : ''}" style="--c:${col[i]}">
           <button class="op-main" data-act="sel-op" data-i="${i}" data-ci="${ci}" aria-pressed="${sel}">
             ${swatch(col[i], i + 1)}

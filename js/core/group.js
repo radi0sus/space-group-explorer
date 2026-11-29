@@ -253,6 +253,55 @@
     }
 
     /**
+     * Snapping while an image is dragged in a projection. The drag only moves
+     * the two in-plane coordinates of the image `img` = W·p, so special
+     * positions are found by their distance in the drawing plane; the depth
+     * then jumps to the nearest special position along the view (e.g. onto an
+     * inversion centre at height ½). Sets that are free in both in-plane
+     * directions (planes parallel to the drawing) only snap when the depth is
+     * already close. On a tie the smaller depth change wins, then the higher
+     * site symmetry. Returns the new position of atom 1, or null.
+     */
+    snapDrag(img, W, view, tol = 0.04) {
+      const inPl = [0, 1, 2].filter((i) => i !== view);
+      const wts = [0, 1, 2].map((i) => (i === view ? 1e-3 : 1));
+      let best = null;
+      for (const w of this.wyckoff) {
+        if (w.dof === 3) continue;
+        for (const m of w.members) {
+          const map = W.compose(m.map); // the set as seen at the dragged image
+          const cols = [0, 1, 2].filter((j) => map.R.some((r) => Math.abs(r[j]) > M.EPS));
+          // free in both in-plane directions? (some 2×2 minor of the in-plane rows ≠ 0)
+          let freeInPlane = false;
+          for (let a = 0; a < cols.length; a++) for (let b = a + 1; b < cols.length; b++) {
+            const [r0, r1] = inPl.map((i) => map.R[i]);
+            if (Math.abs(r0[cols[a]] * r1[cols[b]] - r0[cols[b]] * r1[cols[a]]) > M.EPS) freeInPlane = true;
+          }
+          for (const L of SHIFTS) {
+            const target = M.sub(M.sub(img, map.t), L);
+            const u = [0, 0, 0];
+            if (cols.length) {
+              const A = cols.map((j) => cols.map((k) => [0, 1, 2].reduce((s, i) => s + wts[i] * map.R[i][j] * map.R[i][k], 0)));
+              const bb = cols.map((j) => [0, 1, 2].reduce((s, i) => s + wts[i] * map.R[i][j] * target[i], 0));
+              const sol = M.solveAffine(A, bb);
+              if (sol) cols.forEach((j, idx) => (u[j] = sol.x0[idx]));
+            }
+            const q = M.add(map.apply(u), L);
+            const dIn = Math.hypot(...inPl.map((i) => q[i] - img[i]));
+            const dDepth = Math.abs(q[view] - img[view]);
+            const ok = freeInPlane ? dDepth < tol : dIn < tol;
+            if (!ok) continue;
+            const better = !best || dIn < best.dIn - 1e-6 ||
+              (Math.abs(dIn - best.dIn) <= 1e-6 && (dDepth < best.dDepth - 1e-6 ||
+                (Math.abs(dDepth - best.dDepth) <= 1e-6 && w.mult < best.w.mult)));
+            if (better) best = { q, dIn, dDepth, w };
+          }
+        }
+      }
+      return best ? W.inverse().apply(best.q) : null;
+    }
+
+    /**
      * Cross-check the conventional Wyckoff table against computed special
      * positions. Returns a list of human-readable problems (empty = all good).
      */

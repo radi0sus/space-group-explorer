@@ -118,7 +118,9 @@
     return `<svg class="cause-icon ${c.cls}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${shape}</svg>`;
   }
 
-  const fmtTriplet = (op) => op.toTriplet('pretty').split(',').map((s) => `<span>${esc(s)}</span>`).join('<span class="comma">,</span>');
+  /** Variables in italics, numbers upright: "x", "2y+½" → "<i>x</i>", "2<i>y</i>+½". */
+  const italVars = (s) => s.replace(/(?<![A-Za-z<\/])([xyzuvw])(?![A-Za-z>])/g, '<i class="var">$1</i>');
+  const fmtTriplet = (op) => op.toTriplet('pretty').split(',').map((s) => `<span>${italVars(esc(s))}</span>`).join('<span class="comma">,</span>');
 
   /** Coordinate with 3 decimals unless it is a simple fraction. */
   const fmtNum = (v) => M.fmtCoord(v);
@@ -126,5 +128,5 @@
   /** Point-group symbol with overbars, e.g. "-1" → 1̄. */
   const pgHTML = (pg) => `<span class="sg">${String(pg).split(/\s+/).map((t) => token(t, true, false)).join('\u2009')}</span>`;
 
-  SGX.fmt = { pgHTML, esc, symbolHTML, symbolText, hklHTML, condHTML, opColours, CAUSE, causeIcon, fmtTriplet, fmtNum, splitPositions };
+  SGX.fmt = { pgHTML, esc, symbolHTML, symbolText, hklHTML, condHTML, italVars, opColours, CAUSE, causeIcon, fmtTriplet, fmtNum, splitPositions };
 })(typeof window !== 'undefined' ? window : globalThis);

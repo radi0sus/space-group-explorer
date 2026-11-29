@@ -205,5 +205,18 @@ check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.to
   check('Patterson vectors add up to N² in every setting', !bad.length, bad.join('; '));
 }
 
+// Dragging snaps by the distance in the drawing plane: an atom dragged next
+// to an inversion centre at the wrong height still lands on it
+{
+  const g = make('P-1');
+  const I = g.allOps[0].op;
+  const r = g.snapDrag([0.51, 0.49, 0.31], I, 2);
+  const loc = r && g.locate(r.map((x) => SGX.math.mod1(x)));
+  check('drag snap onto inversion centre (P-1 along c)', loc && loc.wyckoff.dof === 0, JSON.stringify(r));
+  const g2 = make('Pnma');
+  const r2 = g2.snapDrag([0.3, 0.4, 0.31], g2.allOps[0].op, 2);
+  check('no snap onto a mirror parallel to the drawing at the wrong height (Pnma along c)', r2 === null, JSON.stringify(r2));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);

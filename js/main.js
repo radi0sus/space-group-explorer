@@ -109,7 +109,7 @@
     $('#site-badge').classList.toggle('special', !!loc && loc.wyckoff.dof < 3);
 
     const v = st.view;
-    $('#depth-label').textContent = 'xyz'[v] + ' (depth)';
+    $('#depth-label').innerHTML = `<i>${'xyz'[v]}</i> (depth)`;
     $('#depth').value = M.mod1(st.atom[v]);
     $('#depth-out').textContent = F.fmtNum(M.mod1(st.atom[v]));
     document.querySelectorAll('#view-seg button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.view === v));
@@ -290,7 +290,9 @@
       img[fr.w] = f2 - drag.dw;
       const entry = st.group.allOps.find((e) => e.oi === drag.oi && e.ci === drag.ci);
       const p = entry.op.inverse().apply(img);
-      setAtom(p);
+      // snap by the distance in the drawing plane (the drag cannot change the depth)
+      const s = st.snap ? st.group.snapDrag(img, entry.op, fr.view) : null;
+      setAtom(s || p, { snap: false });
     };
 
     svg.addEventListener('pointerdown', (ev) => {
