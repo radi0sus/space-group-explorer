@@ -19,6 +19,7 @@
     symbolicHeights: true,
     neighbours: true,
     patterson: false,      // drawing shows the Patterson map instead of the atoms
+    pkSel: null,           // grabbed Harker peak (handle from group.peakHandle), or null
     selOp: null,
     selCi: null,
     opSet: 'all',
@@ -56,6 +57,7 @@
     st.openOps.clear();
     st.openSets.clear();
     st.openPosSets.clear();
+    st.pkSel = null;
     const l0 = st.group.locate(st.atom);
     st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : SGX.print.START_ATOM.slice();
     st.refl.sel = null;
@@ -91,6 +93,7 @@
       group: st.group, view: st.view, beta: st.beta, atom: st.atom,
       showElements: st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
       patterson: st.patterson,
+      pkSel: st.patterson ? st.pkSel : null, pkPos: st.pkSel ? st.group.peakAt(st.pkSel, st.atom) : null,
     });
     document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.mode === 'patterson') === st.patterson));
     // the switches for symmetry elements and neighbours do not apply to the Patterson map
@@ -107,12 +110,29 @@
       ? `<b>${loc.wyckoff.mult}${loc.wyckoff.letter}</b> <span>${loc.wyckoff.dof === 3 ? 'general' : 'special'} · ${mult} atom${mult > 1 ? 's' : ''} per cell · site ${F.pgHTML(g.siteSymbol(st.atom))}</span>`
       : '';
     $('#site-badge').classList.toggle('special', !!loc && loc.wyckoff.dof < 3);
+    if (st.patterson && st.pkSel) {
+      // a grabbed peak: show its u, v, w instead of the site of the atom
+      const q = g.peakAt(st.pkSel, st.atom);
+      const f = g.harker().families[st.pkSel.fi];
+      $('#site-badge').innerHTML = `<b>peak (${st.pkSel.k + 1})</b> <span>${q.map((x, i) => `<i>${'uvw'[i]}</i> ${F.fmtNum(x)}`).join(' · ')} · ${PN.sectionHTML(f)}</span>`;
+      $('#site-badge').classList.remove('special');
+    }
 
     const v = st.view;
     // in the Patterson view the slider still moves atom A, it does not pick a layer of the map
-    $('#depth-label').innerHTML = st.patterson ? `atom A: <i>${'xyz'[v]}</i>` : `<i>${'xyz'[v]}</i> (depth)`;
-    $('#depth').value = M.mod1(st.atom[v]);
-    $('#depth-out').textContent = F.fmtNum(M.mod1(st.atom[v]));
+    // the slider moves atom A, or the height of the grabbed Harker peak
+    const pk = st.patterson && st.pkSel;
+    const depthVal = pk ? st.group.peakAt(st.pkSel, st.atom)[v] : M.mod1(st.atom[v]);
+    const fixed = pk && st.group.peakFixed(st.pkSel, v);
+    $('#depth-label').innerHTML = pk
+      ? `peak (${st.pkSel.k + 1}): <i>${'uvw'[v]}</i>${fixed ? ' (fixed)' : ''}`
+      : st.patterson ? `atom A: <i>${'xyz'[v]}</i>` : `<i>${'xyz'[v]}</i> (depth)`;
+    $('#depth').disabled = !!fixed;
+    $('#stage-hint').textContent = st.patterson
+      ? 'Drag atom A or a peak; the slider moves the selected one. Tap empty space to let go of a peak.'
+      : 'Drag any atom, or tap the cell to move it there.';
+    $('#depth').value = depthVal;
+    $('#depth-out').textContent = F.fmtNum(depthVal);
     document.querySelectorAll('#view-seg button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.view === v));
     $('#legend').innerHTML = D.legendHTML(r.used);
   }
@@ -213,7 +233,7 @@
         if (st.tab === 'pos') updatePositions();
         if (st.tab === 'patt') {
           const list = $('#patt-live');
-          if (list) list.innerHTML = PN.harkerRowsHTML(st); else renderTab();
+          if (list) { list.innerHTML = PN.harkerRowsHTML(st); updatePeakCard(); } else renderTab();
         }
         if (st.tab === 'refl') {
           // conditions list highlights the current special site; grid sizes and phasors follow the atom
@@ -255,6 +275,25 @@
     });
   }
   let dragInput = null; // range input currently moved by the user
+
+  // Patterson tab: keep the "Selected peak" inputs in step without replacing them mid-drag
+  function updatePeakCard() {
+    const card = $('#patt-peak');
+    if (!card) return;
+    const box = card.querySelector('.coords');
+    const key = st.pkSel ? PN.peakKey(st.pkSel) : null;
+    if ((box ? box.dataset.key : null) !== key) { card.innerHTML = PN.peakCardHTML(st); return; }
+    if (!st.pkSel) return;
+    const q = st.group.peakAt(st.pkSel, st.atom);
+    card.querySelectorAll('[data-act="pcoord"]').forEach((el) => {
+      if (el === document.activeElement && el.type === 'number') return;
+      if (el === dragInput) return;
+      const v = q[+el.dataset.i];
+      el.value = el.type === 'range' ? v : +v.toFixed(4);
+    });
+    const at = $('#patt-peak-atom');
+    if (at) at.innerHTML = PN.peakAtomHTML(st);
+  }
 
   // Sliders stick to 0, ¼, ½, ¾ and 1 when they come close; the zone is
   // narrow (±0.008), so values like 0.24 or 0.26 can still be set.
@@ -304,8 +343,43 @@
       setAtom(s || p, { snap: false });
     };
 
+    // Patterson view: grab a Harker peak; the atom is recalculated from it
+    const grabPeak = (ev, g0) => {
+      const pos = g0.dataset.pos.split(',').map(Number);
+      const hd = st.group.peakHandle(pos, st.atom);
+      if (!hd) return false;
+      st.pkSel = hd; st.selOp = hd.k; st.selCi = 0;
+      const { x, y } = svgPoint(ev);
+      const [f1, f2] = st.frame.toFrac(x, y);
+      drag = { peak: true, off: [f1 - +g0.dataset.a, f2 - +g0.dataset.b] };
+      return true;
+    };
+    const movePeak = (ev) => {
+      const { x, y } = svgPoint(ev);
+      const [f1, f2] = st.frame.toFrac(x, y);
+      const fr = st.frame;
+      // peaks stick to multiples of ¼ when they come close
+      const stick = (v) => { if (!st.snap) return v; const q = Math.round(v * 4) / 4; return Math.abs(v - q) < 0.02 ? q : v; };
+      const want = { [fr.u]: stick(f1 - drag.off[0]), [fr.w]: stick(f2 - drag.off[1]) };
+      setAtom(st.group.atomForPeak(st.pkSel, st.atom, want), { snap: false });
+    };
+
     svg.addEventListener('pointerdown', (ev) => {
+      const pkEl = st.patterson && ev.target.closest('.pk-grab');
+      if (pkEl && grabPeak(ev, pkEl)) {
+        svg.setPointerCapture(ev.pointerId);
+        svg.classList.add('dragging');
+        renderDiagram(); renderTab();
+        ev.preventDefault();
+        return;
+      }
       const a = ev.target.closest('.atom:not(.ghost)');
+      if (st.patterson && !a) {
+        // empty space in the Patterson view: let go of the peak, do not move the atom
+        if (st.pkSel) { st.pkSel = null; st.selOp = null; st.selCi = null; renderDiagram(); renderTab(); }
+        return;
+      }
+      if (st.pkSel) { st.pkSel = null; st.selOp = null; st.selCi = null; }
       if (a) {
         const oi = +a.dataset.oi, ci = +a.dataset.ci;
         const entry = st.group.allOps.find((e) => e.oi === oi && e.ci === ci);
@@ -322,7 +396,7 @@
       moveTo(ev);
       ev.preventDefault();
     });
-    svg.addEventListener('pointermove', (ev) => { if (drag) moveTo(ev); });
+    svg.addEventListener('pointermove', (ev) => { if (drag) (drag.peak ? movePeak(ev) : moveTo(ev)); });
     const end = () => { drag = null; svg.classList.remove('dragging'); };
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
@@ -339,6 +413,7 @@
       const b = ev.target.closest('[data-mode]');
       if (!b) return;
       st.patterson = b.dataset.mode === 'patterson';
+      if (st.pkSel) { st.pkSel = null; st.selOp = null; st.selCi = null; renderTab(); }
       store.set('patterson', st.patterson);
       renderDiagram();
     });
@@ -353,6 +428,12 @@
     $('#tg-nb').addEventListener('change', (ev) => { st.neighbours = ev.target.checked; renderDiagram(); });
     $('#tg-symh').addEventListener('change', (ev) => { st.symbolicHeights = ev.target.checked; renderDiagram(); });
     $('#depth').addEventListener('input', (ev) => {
+      if (st.patterson && st.pkSel) {
+        // set the height of the grabbed peak; the atom's depth follows
+        const v = st.view;
+        setAtom(st.group.atomForPeak(st.pkSel, st.atom, { [v]: sliderSnap(+ev.target.value) }), { snap: false });
+        return;
+      }
       const p = st.atom.slice();
       p[st.view] = sliderSnap(+ev.target.value);
       setAtom(p);
@@ -379,12 +460,25 @@
         return;
       }
       const act = t.dataset.act;
+      if (act === 'sel-peak') {
+        // a row of the Harker list (or ✕): select that family's peak for atom A, or let go
+        const fi = +t.dataset.fi;
+        if (fi < 0 || (st.pkSel && st.pkSel.fi === fi)) { st.pkSel = null; st.selOp = null; st.selCi = null; }
+        else {
+          const f = st.group.harker().families[fi];
+          const hd = st.group.peakHandle(f.map.apply(st.atom).map(M.mod1), st.atom);
+          if (hd) { st.pkSel = hd; st.selOp = hd.k; st.selCi = 0; }
+        }
+        renderDiagram(); keepScroll(() => renderTab());
+        return;
+      }
       if (act === 'sel-op') {
         // a selection is one operation of one centring set
         const i = +t.dataset.i, ci = +(t.dataset.ci || 0);
         const same = st.selOp === i && st.selCi === ci;
         st.selOp = same ? null : i;
         st.selCi = same ? null : ci;
+        st.pkSel = null;
         renderDiagram(); renderTab();
       } else if (act === 'op-set') {
         st.opSet = t.dataset.set === 'all' ? 'all' : +t.dataset.set;
@@ -429,12 +523,19 @@
       if (t.dataset.act === 'sizes') { st.refl.sizes = t.checked; renderGrid(); }
     });
     panel.addEventListener('pointerdown', (ev) => {
-      if (ev.target.matches('input[type="range"][data-act="coord"]')) dragInput = ev.target;
+      if (ev.target.matches('input[type="range"][data-act="coord"], input[type="range"][data-act="pcoord"]')) dragInput = ev.target;
     });
     document.addEventListener('pointerup', () => { dragInput = null; });
     document.addEventListener('pointercancel', () => { dragInput = null; });
     panel.addEventListener('input', (ev) => {
       const t = ev.target;
+      if (t.dataset.act === 'pcoord' && st.pkSel) {
+        let v = parseFloat(t.value);
+        if (!isFinite(v)) return;
+        if (t.type === 'range') v = sliderSnap(v);
+        setAtom(st.group.atomForPeak(st.pkSel, st.atom, { [+t.dataset.i]: v }), { snap: false });
+        return;
+      }
       if (t.dataset.act !== 'coord') return;
       let v = parseFloat(t.value);
       if (!isFinite(v)) return;

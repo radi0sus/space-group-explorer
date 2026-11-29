@@ -412,12 +412,44 @@
         <p class="note">The Patterson map has a peak at every vector between two atoms. Its symmetry is the Laue class with the lattice centring: ${sym}. Vectors between symmetry-related atoms (Harker vectors) collect on special planes and lines, from which the coordinates can be read back.</p>
         ${summary}
       </section>
+      <section class="block peak-card" id="patt-peak">${peakCardHTML(st)}</section>
       <section class="block">
         <h3>Harker vectors</h3>
         <p class="note">Vector from image (<i>k</i>) to atom A, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: copies in the cell × weight of each (number of atom pairs). On a special position the counts for atom A are shown after the arrow.</p>
         <ol class="hv-list" id="patt-live">${harkerRowsHTML(st)}</ol>
       </section>`;
   }
+
+  /**
+   * The selected Harker peak with inputs for u, v, w (coordinates that are
+   * fixed for this peak are disabled) and the atom position that follows.
+   * Rebuilt only when the selection changes; values are updated in place.
+   */
+  function peakCardHTML(st) {
+    const g = st.group;
+    const hd = st.pkSel;
+    if (!hd) {
+      return `<h3>Selected peak</h3>
+        <p class="note">Tap a peak in the Patterson drawing, or a row in the list below, to set its coordinates here.</p>`;
+    }
+    const f = g.harker().families[hd.fi];
+    const q = g.peakAt(hd, st.atom);
+    const inputs = [0, 1, 2].map((i) => {
+      const fixed = g.peakFixed(hd, i);
+      const dis = fixed ? ' disabled' : '';
+      return `<label class="coord${fixed ? ' is-fixed' : ''}">
+        <span>${UVW[i]}</span>
+        <input type="number" inputmode="decimal" step="0.01" data-act="pcoord" data-i="${i}" value="${+q[i].toFixed(4)}"${dis}>
+        <input type="range" min="0" max="1" step="0.005" list="quarters" data-act="pcoord" data-i="${i}" value="${q[i]}"${dis}>
+      </label>`;
+    }).join('');
+    return `<h3>Selected peak ${swatch(st.colours[hd.k], hd.k + 1)} <span class="pk-sec">${sectionHTML(f)}</span>
+        <button class="pk-close" data-act="sel-peak" data-fi="-1" title="Let go of the peak">✕</button></h3>
+      <div class="coords" data-key="${peakKey(hd)}">${inputs}</div>
+      <p class="note" id="patt-peak-atom">${peakAtomHTML(st)}</p>`;
+  }
+  const peakKey = (hd) => `${hd.fi}:${hd.A.flat().join(',')}:${hd.b.map((x) => x.toFixed(4)).join(',')}`;
+  const peakAtomHTML = (st) => `Atom A follows: <i>x</i>, <i>y</i>, <i>z</i> = ${vecHTML(st.atom.map(M.mod1))}. Greyed coordinates are fixed for this peak.`;
 
   /** Rows of the Harker list, including the values for the current atom (refreshed live). */
   function harkerRowsHTML(st) {
@@ -465,14 +497,14 @@
       }
       const here = own.length ? own.map(([n, w]) => `${n} × ${w}`).join(' + ') : '0';
       const d = g.descr[f.oi];
-      const sel = st.selOp === f.oi && (st.selCi == null || st.selCi === 0);
+      const sel = st.pkSel ? st.pkSel.fi === fi : st.selOp === f.oi && (st.selCi == null || st.selCi === 0);
       return `<li class="${sel ? 'is-sel' : ''}${special && !own.length ? ' merged' : ''}">
-        <button class="hv-op" data-act="sel-op" data-i="${f.oi}" data-ci="0" aria-pressed="${sel}" title="Show operation ${f.oi + 1} in the drawing">${f.ops.map((k) => swatch(col[k], k + 1)).join('')}</button>
+        <button class="hv-op" data-act="sel-peak" data-fi="${fi}" aria-pressed="${sel}" title="Select this peak (drag it in the drawing or set u, v, w above)">${f.ops.map((k) => swatch(col[k], k + 1)).join('')}</button>
         <span class="hv-vec">${F.fmtTriplet(f.map)}</span>
         <span class="hv-sec ${f.kind}">${sectionHTML(f)}</span>
         <span class="hv-w">${peaksCell(`${f.peaks} × ${f.weight}`, here)}</span>
         <span class="hv-el">${opSymbolHTML(d)}</span>
-        <span class="hv-num"><span class="muted">atom A:</span> ${vecHTML(v)}${merge ? ` <span class="hv-merge">${merge}</span>` : ''}</span>
+        <span class="hv-num"><span class="muted"><i>u</i>, <i>v</i>, <i>w</i>:</span> ${vecHTML(v)}${merge ? ` <span class="hv-merge">${merge}</span>` : ''}</span>
       </li>`;
     }).join('');
     // fixed peaks first: (1) gives the origin, each centring translation a peak of its own
@@ -496,6 +528,6 @@
     return head + fixedRows + rows + sumNote;
   }
 
-  SGX.panels = { pattersonHTML, harkerRowsHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
+  SGX.panels = { pattersonHTML, harkerRowsHTML, peakCardHTML, peakKey, peakAtomHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
 
 })(typeof window !== 'undefined' ? window : globalThis);

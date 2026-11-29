@@ -69,8 +69,9 @@
 
   /** Format a coordinate for live numeric display: fraction if exact, else 3 decimals. */
   function fmtCoord(v) {
+    // fractions only for the crystallographic denominators (½, ⅓, ¼, ⅙, ⅛, 1/12), not 3/10
     const f = toFraction(v, 12);
-    if (f) return fmtFrac(v);
+    if (f && [1, 2, 3, 4, 6, 8, 12].includes(f.d)) return fmtFrac(v);
     return (v < 0 ? '−' : '') + Math.abs(v).toFixed(3).replace(/^0/, '0');
   }
 

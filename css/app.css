@@ -593,3 +593,17 @@ i.var { font-style: italic; }
 .pk-ring { fill: none !important; stroke: var(--op-3) !important; stroke-width: 2.5 !important; stroke-opacity: 0.85; }
 .pk.is-dim .pk-ring { stroke-opacity: 0.25; }
 .pk-ring.line { stroke: var(--op-5) !important; }
+
+/* grabbing Harker peaks */
+.pk-grab { cursor: grab; }
+#diagram.dragging .pk-grab { cursor: grabbing; }
+.pk .hit { fill: transparent !important; stroke: none !important; }
+.pk-pick { fill: none !important; stroke: var(--text) !important; stroke-width: 1.6 !important; stroke-dasharray: 4 3; }
+#depth:disabled { opacity: 0.45; }
+
+/* selected Harker peak in the Patterson tab */
+.peak-card h3 { display: flex; align-items: center; gap: 0.5rem; }
+.peak-card .pk-sec { font-weight: 400; font-size: 0.86rem; color: var(--muted); }
+.peak-card .pk-close { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; }
+.peak-card .pk-close:hover { background: var(--surface-2); color: var(--text); }
+.coord.is-fixed { opacity: 0.5; }

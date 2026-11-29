@@ -340,7 +340,14 @@
         if (onLine) used.add('p-ring-line');
         const ttl = sp.list.map((x) => `${x.pos.map((v) => fmtDepth(v) || '0').join(', ')} · weight ${x.weight}` +
           ([...x.fams].some((f) => f > 0) ? ` · from (${[...x.fams].filter((f) => f > 0).map((f) => f + 1).join(', ')})` : ' · origin/centring')).join('\n');
-        out.push(`<g class="pk${cls}" style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
+        // the peak that can be grabbed: the heaviest one over this point (origin and centring peaks stay fixed)
+        const grab = lattice ? null : sp.list.filter((x) => g.pattersonLatticePoint(x.pos) < 0)
+          .reduce((m, x) => (!m || x.weight > m.weight ? x : m), null);
+        const picked = opts.pkSel && grab && sp.list.some((x) => x.pos.every((v, i) => Math.abs(M.mod1(v - opts.pkPos[i] + 0.5) - 0.5) < 1e-5));
+        const data = grab ? ` data-pos="${grab.pos.map((v) => v.toFixed(6)).join(',')}" data-a="${sp.a}" data-b="${sp.b}"` : '';
+        out.push(`<g class="pk${cls}${grab ? ' pk-grab' : ''}${picked ? ' is-picked' : ''}"${data} style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
+          (grab ? `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${Math.max(r + 4, 15).toFixed(1)}"/>` : '') +
+          (picked ? `<circle class="pk-pick" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 11).toFixed(1)}"/>` : '') +
           (onLine ? `<circle class="pk-ring line" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + (onPlane ? 7.5 : 4)).toFixed(1)}"/>` : '') +
           (onPlane ? `<circle class="pk-ring" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 4).toFixed(1)}"/>` : '') +
           `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${r.toFixed(1)}"/></g>`);

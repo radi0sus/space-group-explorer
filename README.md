@@ -4,12 +4,12 @@ Interactive explorer for the space groups 1–74 (standard settings; No. 14 also
 Runs offline: open `index.html` in a browser.
 
 ## Features
-- **Diagram** – projection along a, b or c with symmetry elements and atom images. Drag an atom; it snaps onto special positions.
+- **Diagram** – projection along a, b or c with symmetry elements and atom images. Drag an atom; it snaps onto special positions. The coordinate sliders stick at 0, ¼, ½ and ¾.
 - **Operations** – every operation as triplet, matrix and plain description. Tap one to highlight its element and image.
 - **Positions** – Wyckoff positions with site symmetry and coordinates; centring sets fold away.
 - **Reflections** – general and special conditions, reciprocal-lattice layers and a phasor diagram for any reflection.
-- **Patterson** – Patterson symmetry, Harker planes and lines, all vectors with their weights, live for the current atom.
-  Switch the diagram to *Patterson* to see the peaks and Harker sections in the cell.
+- **Patterson** – Patterson symmetry, Harker planes and lines, all vectors with their weights, live for the current atom (also on special positions).
+  Switch the diagram to *Patterson* to see the peaks and Harker sections in the cell. Drag a Harker peak and the atom follows; the slider sets the height of the selected peak.
 - Light and dark theme, works on tablet and phone, printable A4 sheet.
 
 ## Tests

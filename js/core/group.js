@@ -655,6 +655,70 @@
       return peaks;
     }
 
+    // ------------------------------------------------ dragging a Harker peak
+
+    /**
+     * Identify the peak at `pos` for an atom at p: which Harker family, and
+     * which Patterson copy (rotation ±R and centring c) of its vector
+     * u = x − W_k·x it is. The peak then follows the atom as the affine map
+     * Q(x) = A·x + b with A = R·(I − R_k), b = R·(−t_k) + c.
+     * Returns { fi, k, A, b } or null (origin and centring peaks are fixed).
+     */
+    peakHandle(pos, p) {
+      const h = this.harker();
+      const same = (a, b) => a.every((x, i) => M.isInt(x - b[i], 1e-5));
+      for (let fi = 0; fi < h.families.length; fi++) {
+        const f = h.families[fi];
+        const u = f.map.apply(p);
+        for (const R of this._pattersonRotations()) {
+          for (const c of this.centringVectors) {
+            if (!same(M.add(M.matVec(R, u), c), pos)) continue;
+            const A = M.matMul(R, f.map.R);
+            const b = M.add(M.matVec(R, f.map.t), c);
+            return { fi, k: f.oi, A, b };
+          }
+        }
+      }
+      return null;
+    }
+
+    /** Peak position (mod 1) of a handle for an atom at p. */
+    peakAt(hd, p) {
+      return M.add(M.matVec(hd.A, p), hd.b).map(M.mod1);
+    }
+
+    /** Is peak coordinate i fixed (independent of the atom)? */
+    peakFixed(hd, i) {
+      return hd.A[i].every((x) => Math.abs(x) < M.EPS);
+    }
+
+    /**
+     * New atom position so that the peak's coordinates `want` ({i: value})
+     * are met; coordinates that are fixed for this peak are ignored. Of the
+     * several solutions (x or x + ½ …) the one nearest to the current atom
+     * is taken, so the atom moves continuously while the peak is dragged.
+     */
+    atomForPeak(hd, p, want) {
+      const x = p.slice();
+      Object.entries(want).forEach(([is, target]) => {
+        const i = +is;
+        const row = hd.A[i];
+        const cols = [0, 1, 2].filter((j) => Math.abs(row[j]) > M.EPS);
+        if (cols.length !== 1) return; // fixed (or not a simple row: never in groups 1–74)
+        const j = cols[0];
+        // row[j]·x_j + rest = target + n  →  pick n with x_j nearest the current value
+        const rest = hd.b[i] + [0, 1, 2].reduce((s, jj) => (jj === j ? s : s + row[jj] * x[jj]), 0);
+        let best = null;
+        for (let n = -4; n <= 4; n++) {
+          const xj = (target + n - rest) / row[j];
+          const d = Math.abs(xj - p[j]);
+          if (!best || d < best.d) best = { xj, d };
+        }
+        x[j] = best.xj;
+      });
+      return x;
+    }
+
     /** Is the vector u (mod 1) the origin or a centring vector of the Patterson cell? */
     pattersonLatticePoint(u) {
       return this.centringVectors.findIndex((c) => u.every((x, i) => M.isInt(x - c[i], 1e-5)));

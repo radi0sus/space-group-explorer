@@ -218,5 +218,24 @@ check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.to
   check('no snap onto a mirror parallel to the drawing at the wrong height (Pnma along c)', r2 === null, JSON.stringify(r2));
 }
 
+// Dragging a Harker peak: the atom is recalculated so that the peak sits where it was put
+{
+  const bad = [];
+  SGX.data.catalogue.forEach((info) => info.settings.forEach((s) => {
+    const g = new SGX.SpaceGroup(info, s);
+    const p = [0.18, 0.12, 0.31];
+    g.pattersonPeaks(p).forEach((pk) => {
+      if (g.pattersonLatticePoint(pk.pos) >= 0) return;
+      const hd = g.peakHandle(pk.pos, p);
+      if (!hd) { bad.push(`${s.id}: no handle`); return; }
+      const want = {};
+      [0, 1, 2].forEach((i) => { if (!g.peakFixed(hd, i)) want[i] = SGX.math.mod1(pk.pos[i] + 0.037 * (i + 1)); });
+      const q = g.peakAt(hd, g.atomForPeak(hd, p, want));
+      Object.entries(want).forEach(([i, v]) => { if (!SGX.math.isInt(q[+i] - v, 1e-6)) bad.push(`${s.id} ${pk.pos}`); });
+    });
+  }));
+  check('dragging a Harker peak puts it where wanted (all peaks, all settings)', !bad.length, bad.slice(0, 5).join('; '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);
