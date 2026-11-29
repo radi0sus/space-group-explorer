@@ -547,6 +547,9 @@ pre.code {
 .hv-sec.plane { background: color-mix(in srgb, var(--op-3) 14%, transparent); }
 .hv-sec.line { background: color-mix(in srgb, var(--op-5) 16%, transparent); }
 .hv-sec.general { color: var(--muted); }
+.hv-sec.fixed { color: var(--muted); border: 1px dashed var(--line); }
+.hv-list li.fixed { background: var(--surface-2); }
+.hv-t { width: 1.6rem; height: 1.6rem; display: inline-grid; place-items: center; color: var(--muted); font-family: Georgia, serif; font-size: 1.05rem; cursor: default; }
 .hv-w { text-align: right; color: var(--muted); font-size: 0.86rem; white-space: nowrap; }
 .hv-el { color: var(--muted); font-size: 0.82rem; }
 .hv-num { grid-column: 3 / 5; text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.86rem; }
@@ -563,3 +566,22 @@ pre.code {
   .hv-el { grid-column: 3; grid-row: 2; text-align: right; }
   .hv-num { grid-column: 2 / 4; grid-row: 3; text-align: left; }
 }
+
+/* ------------------------------------------------------------ Patterson overlay */
+.hs-plane { stroke: var(--op-3); stroke-opacity: 0.22; stroke-width: 12; }
+.hs-line { stroke: var(--op-5); stroke-opacity: 0.45; stroke-width: 5; stroke-linecap: round; }
+.hs-point { fill: none; stroke: var(--op-5); stroke-opacity: 0.55; stroke-width: 4; }
+.hs-plane.is-sel { stroke-opacity: 0.4; }
+.hs-line.is-sel, .hs-point.is-sel { stroke-opacity: 0.8; }
+.hs-plane.is-dim, .hs-line.is-dim, .hs-point.is-dim { stroke-opacity: 0.08; }
+.pk circle { fill: var(--c); fill-opacity: 0.8; stroke: var(--surface); stroke-width: 1.2; }
+.pk.pk-origin circle { fill-opacity: 0.9; }
+.pk.is-sel circle { fill-opacity: 1; stroke: var(--text); stroke-width: 2; }
+.pk.is-dim circle { fill-opacity: 0.18; }
+.pk-label.is-dim { opacity: 0.3; }
+.p-atom .body { fill: var(--surface); fill-opacity: 0.85; stroke: var(--c); stroke-width: 2; stroke-dasharray: 3 2.5; }
+.p-atom .atom-no { fill: var(--c); }
+.p-note { font-size: 14px; fill: var(--muted); }
+.p-note.is-dim { opacity: 0.4; }
+.chk.is-off { opacity: 0.45; }
+.hv-op[aria-pressed="true"] { background: none; box-shadow: none; }

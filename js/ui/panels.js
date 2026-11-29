@@ -401,8 +401,8 @@
           ${lines.length ? `<dt>Harker lines</dt><dd>${chips(lines)}</dd>` : ''}
         </dl>`
       : '<p class="note">No Harker planes or lines in this group: every vector between symmetry-related atoms is general.</p>';
-    const centring = h.centring.length
-      ? ` and ${h.centring.length} centring peak${h.centring.length > 1 ? 's' : ''} of weight ${h.N}` : '';
+    // the bookkeeping: every one of the N² atom pairs is one row × its peaks × weight
+    const sum = [`${h.N}`, ...h.centring.map(() => `${h.N}`), ...h.families.map((f) => `${f.peaks}×${f.weight}`)].join(' + ');
     return `
       <section class="block">
         <h3>Patterson function</h3>
@@ -411,9 +411,9 @@
       </section>
       <section class="block">
         <h3>Harker vectors</h3>
-        <p class="note">Vector from image (<i>k</i>) to atom 1, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: equivalent copies in the cell × weight of each (atom pairs, general position).</p>
+        <p class="note">Vector from image (<i>k</i>) to atom A, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: equivalent copies in the cell × weight of each (atom pairs, general position).</p>
         <ol class="hv-list" id="patt-live">${harkerRowsHTML(st)}</ol>
-        <p class="note">${h.N} atom${h.N > 1 ? 's' : ''} per cell give ${h.N}² = ${h.N * h.N} vectors: the origin peak of weight ${h.N}${centring}, the rest as listed.</p>
+        <p class="note">${h.N} atom${h.N > 1 ? 's' : ''} per cell give ${h.N}² = ${h.N * h.N} vectors, all in the list: ${sum} = ${h.N * h.N}.</p>
       </section>`;
   }
 
@@ -446,11 +446,25 @@
         <span class="hv-sec ${f.kind}">${sectionHTML(f)}</span>
         <span class="hv-w">${f.peaks} × ${f.weight}</span>
         <span class="hv-el">${opSymbolHTML(d)}</span>
-        <span class="hv-num"><span class="muted">atom 1:</span> ${vecHTML(v)}${merge ? ` <span class="hv-merge">${merge}</span>` : ''}</span>
+        <span class="hv-num"><span class="muted">atom A:</span> ${vecHTML(v)}${merge ? ` <span class="hv-merge">${merge}</span>` : ''}</span>
       </li>`;
     }).join('');
-    const note = special ? `<li class="hv-note">Atom 1 is on a special position: some vectors coincide and their peaks add up.</li>` : '';
-    return h.families.length ? head + rows + note : '<li class="none">Only one atom per cell (and its centring copies): no Harker vectors.</li>';
+    // fixed peaks first: (1) gives the origin, each centring translation a peak of its own
+    const fixedRows = [[0, 0, 0], ...h.centring].map((c, i) => {
+      const sel = i === 0 && st.selOp === 0 && (st.selCi == null || st.selCi === 0);
+      return `<li class="fixed${sel ? ' is-sel' : ''}">
+        ${i === 0
+          ? `<button class="hv-op" data-act="sel-op" data-i="0" data-ci="0" aria-pressed="${sel}" title="Show operation 1 in the drawing">${swatch(col[0], 1)}</button>`
+          : `<span class="hv-op hv-t"><i>t</i></span>`}
+        <span class="hv-vec">${c.map((x) => M.fmtFrac(x)).join('<span class="comma">,</span>')}</span>
+        <span class="hv-sec fixed">${i === 0 ? 'origin' : 'centring'}</span>
+        <span class="hv-w">1 × ${h.N}</span>
+        <span class="hv-el">${i === 0 ? 'each atom with itself' : `each atom with its copy shifted by <i>t</i>(${c.map((x) => M.fmtFrac(x)).join(',')})`}</span>
+        <span class="hv-num"><span class="muted">any atom</span></span>
+      </li>`;
+    }).join('');
+    const note = special ? `<li class="hv-note">Atom A is on a special position: some vectors coincide and their peaks add up.</li>` : '';
+    return head + fixedRows + rows + note;
   }
 
   SGX.panels = { pattersonHTML, harkerRowsHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };

@@ -80,7 +80,8 @@
       const [x, y] = fr.toXY(f1, f2);
       return `<text class="axis-label" x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}">${txt}</text>`;
     };
-    parts.push(lab(1, 0, AX[u], 12, 22), lab(0, 1, AX[w], -26, -10));
+    const names = opts.patterson ? ['u', 'v', 'w'] : AX;
+    parts.push(lab(1, 0, names[u], 12, 22), lab(0, 1, names[w], -26, -10));
     const o = fr.toXY(0, 0);
     parts.push(`<text class="origin-label" x="${(o[0] - 18).toFixed(1)}" y="${(o[1] + 22).toFixed(1)}">0</text>`);
 
@@ -88,6 +89,16 @@
     let used = new Set();
     let elementLabels = [];
     let cornerBox = null; // symbol for planes parallel to the drawing
+    if (opts.patterson) {
+      // Patterson map instead of the structure: Harker sections, peaks, a faint atom 1 to drag
+      const pl = pattersonLayer(g, fr, opts, colours);
+      return {
+        viewBox: `0 0 ${fr.width.toFixed(0)} ${fr.height.toFixed(0)}`,
+        svg: parts.join('') + pl.svg + placeLabels(pl.labels, pl.discs),
+        frame: fr,
+        used: pl.used,
+      };
+    }
     if (opts.showElements !== false) {
       const els = elementSymbols(g, fr, opts, colours);
       elementLabels = els.labels;
@@ -234,6 +245,115 @@
       frame: fr,
       used,
     };
+  }
+
+
+  // ------------------------------------------------------------------
+  // Patterson overlay: the vector map of the current structure (atom 1
+  // and its images). Harker planes and lines are drawn as coloured bands,
+  // each peak as a disc whose area grows with its weight, coloured like
+  // the operation (k) of its Harker family; origin and centring peaks dark.
+  // ------------------------------------------------------------------
+  function pattersonLayer(g, fr, opts, colours) {
+    const { u, w, view } = fr;
+    const used = new Set(['p-mode']);
+    const P = (a, b) => fr.toXY(a, b);
+    const bands = [], notes = [];
+    const UVW = ['u', 'v', 'w'];
+    const edge = (vals) => { const out = []; vals.forEach((v) => { out.push(v); if (v < 1e-6) out.push(1); }); return out; };
+    const uniq = (vals) => [...new Set(vals.map((v) => (+M.mod1(v)).toFixed(5)))].map(Number);
+    const xg = [0.1372, 0.2913, 0.4187];
+    const selOn = opts.selOp != null;
+
+    // Harker sections (positions of all Patterson-equivalent copies)
+    g.harker().families.forEach((f) => {
+      if (f.kind === 'general') return;
+      const copies = g.pattersonOrbit(f.map.apply(xg).map(M.mod1));
+      const vals = (i) => uniq(copies.map((c) => c[i]));
+      const sel = selOn && f.ops.includes(opts.selOp);
+      const cls = selOn ? (sel ? ' is-sel' : ' is-dim') : '';
+      const ttl = `<title>Harker ${f.kind} from operation ${f.oi + 1}</title>`;
+      const vline = (a, kind) => `<line class="hs-${kind}${cls}" x1="${P(a, 0)[0].toFixed(1)}" y1="${P(a, 0)[1].toFixed(1)}" x2="${P(a, 1)[0].toFixed(1)}" y2="${P(a, 1)[1].toFixed(1)}">${ttl}</line>`;
+      const hline = (b, kind) => `<line class="hs-${kind}${cls}" x1="${P(0, b)[0].toFixed(1)}" y1="${P(0, b)[1].toFixed(1)}" x2="${P(1, b)[0].toFixed(1)}" y2="${P(1, b)[1].toFixed(1)}">${ttl}</line>`;
+      if (f.kind === 'plane') {
+        const i = f.fixed[0];
+        used.add('p-plane');
+        if (i === view) notes.push({ text: `Harker plane ${UVW[i]} = ${vals(i).map((v) => M.fmtFrac(v)).join(', ')} lies in the drawing plane`, cls });
+        else if (i === u) edge(vals(i)).forEach((a) => bands.push(vline(a, 'plane')));
+        else edge(vals(i)).forEach((b) => bands.push(hline(b, 'plane')));
+      } else {
+        used.add('p-line');
+        const [i, j] = f.fixed;
+        if (i === view || j === view) {
+          const k = i === view ? j : i;
+          if (k === u) edge(vals(k)).forEach((a) => bands.push(vline(a, 'line')));
+          else edge(vals(k)).forEach((b) => bands.push(hline(b, 'line')));
+        } else {
+          // the line runs along the view: it shows as a point
+          const seen = new Set();
+          copies.forEach((c) => edge([c[u]]).forEach((a) => edge([c[w]]).forEach((b) => {
+            const k = a.toFixed(4) + ',' + b.toFixed(4);
+            if (seen.has(k)) return; seen.add(k);
+            const [X, Y] = P(a, b);
+            bands.push(`<circle class="hs-point${cls}" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="20">${ttl}</circle>`);
+          })));
+        }
+      }
+    });
+
+    // peaks, projected: peaks at different heights over the same point share a disc
+    const peaks = g.pattersonPeaks(opts.atom || xg);
+    const N = g.order;
+    const spots = new Map();
+    peaks.forEach((pk) => {
+      edge([pk.pos[u]]).forEach((a) => edge([pk.pos[w]]).forEach((b) => {
+        const k = a.toFixed(4) + ',' + b.toFixed(4);
+        if (!spots.has(k)) spots.set(k, { a, b, list: [] });
+        spots.get(k).list.push(pk);
+      }));
+    });
+    const discs = [], labels = [], out = [];
+    const famOf = (pk) => Math.min(...[...pk.fams].filter((k) => k > 0), Infinity);
+    const showHeights = spots.size <= 60;
+    [...spots.values()]
+      .sort((p, q) => q.list.reduce((s, x) => s + x.weight, 0) - p.list.reduce((s, x) => s + x.weight, 0))
+      .forEach((sp) => {
+        const wsum = sp.list.reduce((s, x) => s + x.weight, 0);
+        const lead = sp.list.reduce((m, x) => (x.weight > m.weight ? x : m), sp.list[0]);
+        const k = famOf(lead);
+        const lattice = !isFinite(k);
+        const sel = selOn && sp.list.some((x) => x.fams.has(opts.selOp));
+        const cls = (lattice ? ' pk-origin' : '') + (selOn ? (sel ? ' is-sel' : ' is-dim') : '');
+        const r = 3 + 13 * Math.sqrt(wsum / N);
+        const [X, Y] = P(sp.a, sp.b);
+        const ttl = sp.list.map((x) => `${x.pos.map((v) => fmtDepth(v) || '0').join(', ')} · weight ${x.weight}` +
+          ([...x.fams].some((f) => f > 0) ? ` · from (${[...x.fams].filter((f) => f > 0).map((f) => f + 1).join(', ')})` : ' · origin/centring')).join('\n');
+        out.push(`<g class="pk${cls}" style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
+          `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${r.toFixed(1)}"/></g>`);
+        discs.push([X, Y]);
+        if (showHeights) {
+          const hs = [...new Set(sp.list.map((x) => fmtDepth(x.pos[view]) || '0'))];
+          const text = hs.length > 3 ? `${hs.length}×` : hs.join(',');
+          if (!(hs.length === 1 && hs[0] === '0')) labels.push({ text, cls: `pk-label${cls}`, textCls: 'atom-depth', colour: lattice ? 'var(--muted)' : colours[k],
+            cands: [[X + r + 3, Y - 4, 'start'], [X - r - 3, Y - 4, 'end'], [X + r + 3, Y + 12, 'start'], [X - r - 3, Y + 12, 'end']] });
+        }
+      });
+    used.add('p-peak');
+
+    // faint atom A (the structure's one atom) that can still be dragged
+    let atom = '';
+    if (opts.atom) {
+      const a = M.mod1(opts.atom[u]), b = M.mod1(opts.atom[w]);
+      const [X, Y] = P(a, b);
+      atom = `<g class="atom p-atom" data-oi="0" data-ci="0" data-du="0" data-dw="0" style="--c:var(--text)"><title>Atom A (drag to move the peaks)</title>` +
+        `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="22"/>` +
+        `<circle class="body" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="9"/>` +
+        `<text class="atom-no small" x="${X.toFixed(1)}" y="${(Y + 3.5).toFixed(1)}">A</text></g>`;
+      used.add('p-atom');
+    }
+    const [Ox, Oy] = P(0, 0);
+    const noteSvg = notes.map((n, i) => `<text class="p-note${n.cls}" x="${(Ox - 40).toFixed(1)}" y="${(Oy + 52 + 16 * i).toFixed(1)}">${F.esc(n.text)}</text>`).join('');
+    return { svg: bands.join('') + out.join('') + atom + noteSvg, labels, discs, used };
   }
 
   // ------------------------------------------------------------------
@@ -617,6 +737,15 @@
       ['corner-g', () => corner(true), 'Glide plane parallel to the drawing (arrow = shift)'],
       ['corner-e', () => corner(true, true), '<i>e</i>-glide plane parallel to the drawing (two shifts)'],
     ];
+    if (used.has('p-mode')) {
+      const ps = '<svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true">';
+      items.push([ps + '<g class="pk pk-origin" style="--c:var(--text)"><circle cx="17" cy="12" r="8"/></g></svg>', 'Origin or centring peak']);
+      items.push([ps + '<g class="pk" style="--c:var(--op-2)"><circle cx="11" cy="12" r="4"/></g><g class="pk" style="--c:var(--op-2)"><circle cx="25" cy="12" r="7"/></g></svg>', 'Peak (colour = operation k, area = weight)']);
+      if (used.has('p-plane')) items.push([ps + '<line class="hs-plane" x1="2" y1="12" x2="32" y2="12"/></svg>', 'Harker plane']);
+      if (used.has('p-line')) items.push([ps + '<line class="hs-line" x1="2" y1="12" x2="32" y2="12"/><circle class="hs-point" cx="17" cy="12" r="7" style="opacity:0"/></svg>', 'Harker line (a ring where it runs along the view)']);
+      if (used.has('p-atom')) items.push([ps + '<g class="atom p-atom" style="--c:var(--text)"><circle class="body" cx="17" cy="12" r="8"/><text class="atom-no small" x="17" y="15">A</text></g></svg>', 'Atom A (drag it to move the peaks)']);
+      return items.map(([g, t]) => `<span class="lg-item">${g}<span>${t}</span></span>`).join('');
+    }
     list.forEach(([k, draw, t]) => { if (used.has(k)) items.push([draw(), t]); });
     items.push([svg('<circle cx="17" cy="12" r="7" class="lg-atom"/>'), 'Atom image (number = operation)']);
     items.push([`<svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><g class="atom" style="--c:var(--muted)">` +

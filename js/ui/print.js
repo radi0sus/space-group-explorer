@@ -13,7 +13,7 @@
   // projections never show an atom that was moved onto a special site.
   const START_ATOM = [0.18, 0.12, 0.31];
 
-  function sheetHTML(st, { includeAtom }) {
+  function sheetHTML(st, { includeAtom, includeHarker = true }) {
     const g = st.group;
     const info = g.info;
     const set = g.setting;
@@ -62,13 +62,22 @@
     const h = g.harker();
     const ps = g.pattersonSymbol();
     const pSym = F.symbolHTML(ps.symbol, info.system) + (ps.alt ? ` (${F.symbolHTML(ps.alt, info.system)})` : '');
-    const harker = h.families.length
-      ? `<div class="sh-hv">${h.families.map((f) => `<div class="hv-item">
+    // origin and centring peaks first, then one entry per Harker family
+    const harker = `<div class="sh-hv">${[[0, 0, 0], ...h.centring].map((c, i) => `<div class="hv-item">
+          <span class="hv-n">${i === 0 ? `<span class="op-badge" style="--c:${colours[0]}">1</span>` : '<i class="hv-t">t</i>'}</span>
+          <span class="trip">${c.map((x) => M.fmtFrac(x)).join('<span class="comma">,</span>')}</span>
+          <span class="hv-s">${i === 0 ? 'origin' : 'centring'}</span>
+          <span class="hv-pw">1 × ${h.N}</span></div>`).join('')}${h.families.map((f) => `<div class="hv-item">
           <span class="hv-n">${f.ops.map((k) => `<span class="op-badge" style="--c:${colours[k]}">${k + 1}</span>`).join('')}</span>
           <span class="trip">${F.fmtTriplet(f.map)}</span>
           <span class="hv-s">${SGX.panels.sectionHTML(f)}</span>
-          <span class="hv-pw">${f.peaks} × ${f.weight}</span></div>`).join('')}</div>`
-      : '<p class="small">None: only one atom per cell.</p>';
+          <span class="hv-pw">${f.peaks} × ${f.weight}</span></div>`).join('')}</div>`;
+
+    const hvSection = includeHarker ? `
+      <section class="sh-harker">
+        <h2>Harker vectors <span class="h2-note">(Patterson ${pSym}; ${h.N}² = ${h.N * h.N} vectors; vector <b>x</b> − W<sub><i>k</i></sub><b>x</b>, where it lies, copies × weight)</span></h2>
+        ${harker}
+      </section>` : '';
 
     const centrings = g.centringVectors.length > 1
       ? `<p class="small">Centring: ${g.centringVectors.map((c) => '(' + c.map((x) => M.fmtFrac(x)).join(',') + ')+').join(' ')}</p>` : '';
@@ -80,7 +89,7 @@
         <div class="sh-sym">${F.symbolHTML(set.symbol, info.system)}</div>
         <div class="sh-meta">
           <div>Full symbol ${F.symbolHTML(set.full, info.system)} · ${F.esc(set.note)}</div>
-          <div>${cap(info.system)} · point group ${F.pgHTML(info.pointGroup)} · Patterson ${pSym} · ${g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric'} · ${g.order} general positions</div>
+          <div>${cap(info.system)} · point group ${F.pgHTML(info.pointGroup)} · ${g.centrosymmetric ? 'centrosymmetric' : 'non-centrosymmetric'} · ${g.order} general positions</div>
         </div>
       </header>
       <section class="sh-figs">${views}</section>
@@ -105,15 +114,38 @@
           <p class="small">${F.causeIcon('centring', 12)} centring ${F.causeIcon('screw', 12)} screw axis ${F.causeIcon('glide', 12)} glide plane — systematically absent.</p>
         </div>
       </section>
-      <section class="sh-harker">
-        <h2>Harker vectors <span class="h2-note">(Patterson ${pSym}; origin peak ${h.N}${h.centring.length ? `, ${h.centring.length} centring peak${h.centring.length > 1 ? 's' : ''}` : ''}; ${h.N}² = ${h.N * h.N} vectors; vector <b>x</b> − W<sub><i>k</i></sub><b>x</b>, where it lies, copies × weight)</span></h2>
-        ${harker}
-      </section>
+      ${hvSection}
       <footer class="sh-foot">Space Group Explorer · computed from the generators ${set.generators.map((x) => `(${F.esc(x)})`).join(', ')}</footer>
     </article>`;
   }
 
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-  SGX.print = { START_ATOM, sheetHTML };
+  /**
+   * Puts the Harker block where it costs the least height: full width below
+   * both columns, or at the end of either column (then one entry per line).
+   * Needs the sheet in the DOM and visible; the width on screen equals the
+   * printable width (210 mm minus the page margins).
+   */
+  function fitSheet(root) {
+    const sheet = root.querySelector('.sheet');
+    const hv = sheet && sheet.querySelector('.sh-harker');
+    if (!hv) return;
+    const foot = sheet.querySelector('.sh-foot');
+    const cols = [...sheet.querySelectorAll('.sh-cols > div')];
+    const height = () => foot.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top;
+    const place = (where) => {
+      hv.classList.toggle('in-col', where !== 'below');
+      if (where === 'below') foot.before(hv); else cols[where].appendChild(hv);
+    };
+    let best = null;
+    ['below', ...cols.map((_, i) => i)].forEach((where) => {
+      place(where);
+      const h = height();
+      if (!best || h < best.h - 0.5) best = { where, h };
+    });
+    place(best.where);
+  }
+
+  SGX.print = { START_ATOM, sheetHTML, fitSheet };
 })(typeof window !== 'undefined' ? window : globalThis);

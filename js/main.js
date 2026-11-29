@@ -18,6 +18,7 @@
     snap: true,
     symbolicHeights: true,
     neighbours: true,
+    patterson: false,      // drawing shows the Patterson map instead of the atoms
     selOp: null,
     selCi: null,
     opSet: 'all',
@@ -89,7 +90,11 @@
     const r = D.render({
       group: st.group, view: st.view, beta: st.beta, atom: st.atom,
       showElements: st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
+      patterson: st.patterson,
     });
+    document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.mode === 'patterson') === st.patterson));
+    // the switches for symmetry elements and neighbours do not apply to the Patterson map
+    ['#tg-elements', '#tg-nb'].forEach((id) => { $(id).disabled = st.patterson; $(id).closest('label').classList.toggle('is-off', st.patterson); });
     const svg = $('#diagram');
     svg.setAttribute('viewBox', r.viewBox);
     svg.innerHTML = r.svg;
@@ -319,6 +324,13 @@
       const b = ev.target.closest('[data-setting]');
       if (b) loadGroup(st.info.number, b.dataset.setting);
     });
+    $('#mode-seg').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-mode]');
+      if (!b) return;
+      st.patterson = b.dataset.mode === 'patterson';
+      store.set('patterson', st.patterson);
+      renderDiagram();
+    });
     $('#view-seg').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-view]');
       if (!b) return;
@@ -449,9 +461,18 @@
     $('#pp-close').addEventListener('click', () => { $('#print-view').hidden = true; document.body.classList.remove('previewing'); });
     $('#pp-print').addEventListener('click', () => window.print());
     $('#pp-atom').addEventListener('change', openPrint);
+    $('#pp-harker').addEventListener('change', () => { store.set('ppHarker', $('#pp-harker').checked); openPrint(); });
+    $('#pp-harker').checked = store.get('ppHarker', true);
     // Ctrl/Cmd+P without the preview: still print an up-to-date sheet
     window.addEventListener('beforeprint', () => {
-      if ($('#print-view').hidden) $('#print-sheet').innerHTML = SGX.print.sheetHTML(st, { includeAtom: $('#pp-atom').checked });
+      if ($('#print-view').hidden) {
+        $('#print-sheet').innerHTML = SGX.print.sheetHTML(st, printOpts());
+        // measure while briefly shown, so the Harker block can be placed
+        const pv = $('#print-view');
+        pv.hidden = false; pv.style.visibility = 'hidden';
+        SGX.print.fitSheet($('#print-sheet'));
+        pv.hidden = true; pv.style.visibility = '';
+      }
     });
 
     // keyboard: arrow keys nudge atom 1 in the drawing plane
@@ -490,14 +511,18 @@
     }).join('') + (list.some((g) => !g.available) ? '<p class="note">Greyed-out groups are not yet available in this version.</p>' : '');
   }
 
+  const printOpts = () => ({ includeAtom: $('#pp-atom').checked, includeHarker: $('#pp-harker').checked });
+
   function openPrint() {
-    $('#print-sheet').innerHTML = SGX.print.sheetHTML(st, { includeAtom: $('#pp-atom').checked });
+    $('#print-sheet').innerHTML = SGX.print.sheetHTML(st, printOpts());
     $('#print-view').hidden = false;
+    SGX.print.fitSheet($('#print-sheet'));
     document.body.classList.add('previewing');
   }
 
   // ------------------------------------------------------------------ boot
   st.tab = store.get('tab', 'ops');
+  st.patterson = store.get('patterson', false) === true;
   if (!['ops', 'pos', 'refl', 'patt'].includes(st.tab)) st.tab = 'ops';
   initEvents();
   initDiagramDrag();

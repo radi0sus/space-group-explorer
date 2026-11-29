@@ -571,6 +571,35 @@
       return (this._harker = { N, families, centring, total });
     }
 
+    /**
+     * All Patterson peaks in the cell [0,1)³ for an atom at p: every ordered
+     * pair of images (i, j) gives the vector W_i·p − W_j·p. Identical vectors
+     * are merged; `weight` counts the pairs, `fams` the operations k with
+     * W_j⁻¹W_i ≡ W_k (0 = origin or centring peak), so each peak can be
+     * coloured like the Harker family it belongs to.
+     */
+    pattersonPeaks(p) {
+      if (!this._famTable) {
+        this._famTable = this.allOps.map((a) => this.allOps.map((b) => {
+          const k = b.op.inverse().compose(a.op);
+          return this.ops.findIndex((o) => this._sameCoset(o, k));
+        }));
+      }
+      const imgs = this.allOps.map((e) => e.op.apply(p));
+      const peaks = [];
+      const key = (v) => v.map((x) => Math.round(M.mod1(x) * 1e5) % 1e5).join(',');
+      const byKey = new Map();
+      imgs.forEach((a, i) => imgs.forEach((b, j) => {
+        const v = M.sub(a, b).map((x) => { const m = M.mod1(x); return m > 1 - 1e-6 ? 0 : m; });
+        const k = key(v);
+        let pk = byKey.get(k);
+        if (!pk) { pk = { pos: v, weight: 0, fams: new Set() }; byKey.set(k, pk); peaks.push(pk); }
+        pk.weight++;
+        pk.fams.add(this._famTable[i][j]);
+      }));
+      return peaks;
+    }
+
     /** Is the vector u (mod 1) the origin or a centring vector of the Patterson cell? */
     pattersonLatticePoint(u) {
       return this.centringVectors.findIndex((c) => u.every((x, i) => M.isInt(x - c[i], 1e-5)));

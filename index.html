@@ -30,6 +30,10 @@
       <!-- left: real-space projection -->
       <section class="stage" aria-label="Unit cell projection">
         <div class="stage-bar">
+          <div class="seg" id="mode-seg" role="radiogroup" aria-label="What the drawing shows">
+            <button data-mode="atoms">Atoms</button>
+            <button data-mode="patterson">Patterson</button>
+          </div>
           <div class="seg" id="view-seg" role="radiogroup" aria-label="Projection direction">
             <button data-view="0">along a</button>
             <button data-view="1">along b</button>
@@ -86,6 +90,7 @@
       <span>Print preview — A4 portrait</span>
       <div class="print-opts">
         <label class="chk" title="Atom 1 always at the general position 0.18, 0.12, 0.31"><input type="checkbox" role="switch" id="pp-atom" checked> Show atoms</label>
+        <label class="chk" title="List the Harker vectors (may need a second page)"><input type="checkbox" role="switch" id="pp-harker" checked> Harker vectors</label>
       </div>
       <button class="btn" id="pp-print">Print</button>
       <button class="btn ghost" id="pp-close">Close</button>
