@@ -149,7 +149,9 @@
 
   /** Patterson drawing: "All layers" switch, section slider and Harker layer buttons. */
   function renderSectionBar(sec) {
-    $('#tg-all-wrap').hidden = !st.patterson;
+    // only meaningful for the Patterson map: greyed out (like Elements/Neighbours there) otherwise
+    $('#tg-all').disabled = !st.patterson;
+    $('#tg-all-wrap').classList.toggle('is-off', !st.patterson);
     $('#tg-all').checked = st.secAll;
     const on = st.patterson && !st.secAll;
     $('#sec-row').hidden = !on;
