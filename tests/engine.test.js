@@ -237,5 +237,29 @@ check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.to
   check('dragging a Harker peak puts it where wanted (all peaks, all settings)', !bad.length, bad.slice(0, 5).join('; '));
 }
 
+// Harker section map: every Harker plane layer is recognised and holds peaks;
+// summed over all layers along one axis, the section shows all N² vectors.
+{
+  ['ui/format.js', 'ui/diagram.js'].forEach((f) => vm.runInThisContext(fs.readFileSync(path.join(base, f), 'utf8'), { filename: f }));
+  const D = SGX.diagram, M = SGX.math;
+  const bad = [];
+  const p = [0.1372, 0.2913, 0.4187];
+  SGX.data.catalogue.filter((i) => i.available).forEach((info) => info.settings.forEach((set) => {
+    const g = new SGX.SpaceGroup(info, set);
+    D.harkerLayers(g).forEach((l) => {
+      const r = D.section({ group: g, axis: l.axis, level: l.level, atom: p, beta: 104 });
+      if (l.kind === 'plane' && !r.onPlane) bad.push(`${set.id} ${'uvw'[l.axis]}=${l.level}: not a plane`);
+      if (!r.inLayer) bad.push(`${set.id} ${'uvw'[l.axis]}=${l.level}: empty`);
+    });
+    [0, 1, 2].forEach((axis) => {
+      const levels = [...new Set(g.pattersonPeaks(p).map((pk) => M.mod1(pk.pos[axis]).toFixed(5)))].map(Number);
+      const sum = levels.reduce((s, level) => s + D.section({ group: g, axis, level, atom: p, beta: 104 }).weightIn, 0);
+      const N = g.orbit(p).length;
+      if (sum !== N * N) bad.push(`${set.id} axis ${axis}: ${sum} ≠ ${N * N}`);
+    });
+  }));
+  check('Harker sections: layers recognised, all N² vectors found layer by layer', !bad.length, bad.slice(0, 5).join('; '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);

@@ -44,6 +44,7 @@
             <label class="chk" title="Show atom images in the neighbouring cells"><input type="checkbox" role="switch" id="tg-nb" checked> Neighbours</label>
             <label class="chk" title="Snap the atom onto special positions while dragging"><input type="checkbox" role="switch" id="tg-snap" checked> Snap</label>
             <label class="chk" title="Write heights symbolically as +, −, ½+ … instead of numbers"><input type="checkbox" role="switch" id="tg-symh" checked> Heights ±</label>
+            <label class="chk" id="tg-all-wrap" title="Show the peaks of all layers (off: one Harker section)" hidden><input type="checkbox" role="switch" id="tg-all" checked> All layers</label>
           </div>
         </div>
         <div class="site-badge" id="site-badge" aria-live="polite"></div>
@@ -55,6 +56,12 @@
           <input type="range" id="depth" min="0" max="1" step="0.005" list="quarters">
           <datalist id="quarters"><option value="0"></option><option value="0.25"></option><option value="0.5"></option><option value="0.75"></option><option value="1"></option></datalist>
           <output id="depth-out"></output>
+          <div class="sec-row" id="sec-row" hidden>
+            <label for="sec-level" id="sec-label">section</label>
+            <input type="range" id="sec-level" min="0" max="1" step="0.005" list="quarters">
+            <output id="sec-out"></output>
+            <div class="sec-layers" id="sec-btns"></div>
+          </div>
           <span class="hint" id="stage-hint">Drag any atom, or tap the cell to move it there.</span>
         </div>
         <div class="legend" id="legend"></div>

@@ -186,9 +186,12 @@ h4 { font-size: 0.9rem; font-weight: 600; margin: 0.8rem 0 0.3rem; color: var(--
 .depth-row label { color: var(--muted); font-size: 0.88rem; min-width: 5rem; }
 .depth-row input[type="range"] { flex: 1; min-width: 160px; }
 .depth-row output { min-width: 3.5rem; font-weight: 600; }
-.hint { color: var(--muted); font-size: 0.8rem; flex-basis: 100%; }
-.legend { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; margin-top: 0.3rem; font-size: 0.78rem; color: var(--muted); }
-.lg-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+.hint { color: var(--muted); font-size: 0.8rem; flex-basis: 100%; line-height: 1.35; min-height: 2.7em; }
+/* fixed two-column grid: the legend keeps its shape while atoms or peaks are dragged */
+.legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.1rem 1rem; margin-top: 0.3rem; font-size: 0.78rem; color: var(--muted); }
+.lg-item { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.lg-item svg { flex: none; }
+.lg-item.lg-off { opacity: 0.35; }
 
 input[type="range"] { accent-color: var(--focus); height: 30px; }
 
@@ -496,7 +499,11 @@ pre.code {
   .depth-row { grid-area: depth; }
   .depth-row input[type="range"] { min-width: 0; flex-basis: 100%; order: 3; }
   .depth-row label { min-width: 0; }
-  .legend { grid-area: legend; align-content: flex-start; }
+  .depth-row .sec-row { order: 4; }
+  .depth-row .sec-row input[type="range"] { order: 3; }
+  .depth-row .hint { order: 5; }
+  .legend { grid-area: legend; align-content: flex-start; grid-template-columns: minmax(0, 1fr); }
+  .hint { min-height: 4.05em; }
   .group-meta { flex: 1; }
 }
 
@@ -607,3 +614,24 @@ i.var { font-style: italic; }
 .peak-card .pk-close { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; }
 .peak-card .pk-close:hover { background: var(--surface-2); color: var(--text); }
 .coord.is-fixed { opacity: 0.5; }
+
+/* Harker section */
+.sec-layers { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.sec-btn {
+  min-height: 34px; padding: 0 0.7rem; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.4rem;
+}
+.sec-btn::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--op-3); opacity: 0.6; }
+.sec-btn.line::before { background: var(--op-5); }
+.sec-btn[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.sec-btn:hover { border-color: var(--focus); }
+.sec-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.25rem 0.5rem; margin: 0.15rem -0.5rem 0; border-radius: 10px; background: color-mix(in srgb, var(--op-3) 8%, transparent); }
+.sec-row[hidden] { display: none; }
+.sec-row label { color: var(--op-3); font-size: 0.88rem; min-width: 5rem; font-weight: 600; }
+.sec-row input[type="range"] { flex: 1; min-width: 9rem; accent-color: var(--op-3); }
+.sec-row output { min-width: 2.6rem; font-weight: 600; }
+.sec-row .sec-layers { margin: 0; }
+.sec-row .sec-btn { min-height: 30px; padding: 0 0.6rem; font-size: 0.88rem; }
+.cell-fill.sec-harker { fill: color-mix(in srgb, var(--op-3) 9%, var(--cell)); }
+.pk-near { cursor: pointer; }

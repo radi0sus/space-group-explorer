@@ -20,6 +20,8 @@
     neighbours: true,
     patterson: false,      // drawing shows the Patterson map instead of the atoms
     pkSel: null,           // grabbed Harker peak (handle from group.peakHandle), or null
+    secAll: true,          // Patterson drawing: all layers (projection), or one section
+    secLevel: 0,           // level of that section along the view
     selOp: null,
     selCi: null,
     opSet: 'all',
@@ -58,11 +60,18 @@
     st.openSets.clear();
     st.openPosSets.clear();
     st.pkSel = null;
+    st.secLevel = defaultLevel(st.group, st.view);
     const l0 = st.group.locate(st.atom);
     st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : SGX.print.START_ATOM.slice();
     st.refl.sel = null;
     store.set('setting', { number, id: setting.id });
     renderAll();
+  }
+
+  // first Harker layer along the view (or 0 when there is none)
+  function defaultLevel(g, view) {
+    const l = D.harkerLayers(g).find((x) => x.axis === view);
+    return l ? l.level : 0;
   }
 
   // ------------------------------------------------------------- rendering
@@ -92,7 +101,7 @@
     const r = D.render({
       group: st.group, view: st.view, beta: st.beta, atom: st.atom,
       showElements: st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
-      patterson: st.patterson,
+      patterson: st.patterson, secLevel: st.patterson && !st.secAll ? st.secLevel : null,
       pkSel: st.patterson ? st.pkSel : null, pkPos: st.pkSel ? st.group.peakAt(st.pkSel, st.atom) : null,
     });
     document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.mode === 'patterson') === st.patterson));
@@ -135,6 +144,28 @@
     $('#depth-out').textContent = F.fmtNum(depthVal);
     document.querySelectorAll('#view-seg button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.view === v));
     $('#legend').innerHTML = D.legendHTML(r.used);
+    renderSectionBar(r.sec);
+  }
+
+  /** Patterson drawing: "All layers" switch, section slider and Harker layer buttons. */
+  function renderSectionBar(sec) {
+    $('#tg-all-wrap').hidden = !st.patterson;
+    $('#tg-all').checked = st.secAll;
+    const on = st.patterson && !st.secAll;
+    $('#sec-row').hidden = !on;
+    if (!on) return;
+    const v = st.view, UVW = ['u', 'v', 'w'];
+    $('#sec-label').innerHTML = `section: <i>${UVW[v]}</i>`;
+    if (document.activeElement !== $('#sec-level')) $('#sec-level').value = st.secLevel;
+    $('#sec-out').textContent = D.fmtDepth(st.secLevel);
+    const same = (a, b) => Math.abs(M.mod1(a - b + 0.5) - 0.5) < 1e-4;
+    $('#sec-btns').innerHTML = D.harkerLayers(st.group).map((l) =>
+      `<button class="sec-btn ${l.kind}" data-axis="${l.axis}" data-level="${l.level}" aria-pressed="${l.axis === v && same(l.level, st.secLevel)}" title="${l.kind === 'plane' ? 'Harker plane' : 'Layer with a Harker line'}"><i>${UVW[l.axis]}</i> = ${M.fmtFrac(l.level)}</button>`).join('');
+    if (sec) {
+      const n = sec.inLayer;
+      $('#stage-hint').textContent = (n ? `${n} peak${n > 1 ? 's' : ''} in this layer (${sec.weightIn} of ${sec.total} vectors). ` : 'No peaks in this layer. ') +
+        'Drag atom A or a peak; tap empty space to let go of a peak.';
+    }
   }
 
   /*
@@ -365,6 +396,9 @@
     };
 
     svg.addEventListener('pointerdown', (ev) => {
+      // section view: a pale peak of a neighbouring layer takes you to that layer
+      const nearEl = st.patterson && !st.secAll && ev.target.closest('.pk-near');
+      if (nearEl) { st.secLevel = +nearEl.dataset.level; renderDiagram(); ev.preventDefault(); return; }
       const pkEl = st.patterson && ev.target.closest('.pk-grab');
       if (pkEl && grabPeak(ev, pkEl)) {
         svg.setPointerCapture(ev.pointerId);
@@ -426,6 +460,15 @@
     $('#tg-elements').addEventListener('change', (ev) => { st.showElements = ev.target.checked; renderDiagram(); });
     $('#tg-snap').addEventListener('change', (ev) => { st.snap = ev.target.checked; });
     $('#tg-nb').addEventListener('change', (ev) => { st.neighbours = ev.target.checked; renderDiagram(); });
+    $('#tg-all').addEventListener('change', (ev) => { st.secAll = ev.target.checked; store.set('secAll', st.secAll); renderDiagram(); });
+    $('#sec-level').addEventListener('input', (ev) => { st.secLevel = sliderSnap(+ev.target.value); renderDiagram(); });
+    $('#sec-btns').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-axis]');
+      if (!b) return;
+      st.view = +b.dataset.axis;
+      st.secLevel = +b.dataset.level;
+      renderDiagram();
+    });
     $('#tg-symh').addEventListener('change', (ev) => { st.symbolicHeights = ev.target.checked; renderDiagram(); });
     $('#depth').addEventListener('input', (ev) => {
       if (st.patterson && st.pkSel) {
@@ -636,6 +679,7 @@
   // ------------------------------------------------------------------ boot
   st.tab = store.get('tab', 'ops');
   st.patterson = store.get('patterson', false) === true;
+  st.secAll = store.get('secAll', true) !== false;
   if (!['ops', 'pos', 'refl', 'patt'].includes(st.tab)) st.tab = 'ops';
   initEvents();
   initDiagramDrag();
