@@ -285,5 +285,29 @@ check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.to
   check('Patterson group: centrosymmetric, symmorphic, elements drawn in all views', !bad.length, bad.slice(0, 5).join('; '));
 }
 
+// Vector table: each cell r_i − r_j is Patterson-equivalent to the Harker
+// vector of the family of its operation k; zero only on the diagonal; every
+// row and column holds each operation once (group table)
+{
+  const M = SGX.math, bad = [];
+  const p = [0.1372, 0.2913, 0.4187];
+  SGX.data.catalogue.filter((i) => i.available).forEach((info) => info.settings.forEach((set) => {
+    const g = new SGX.SpaceGroup(info, set);
+    const T = g.vectorTable(), h = g.harker(), n = g.ops.length;
+    T.forEach((row, i) => {
+      if (new Set(row).size !== n || new Set(T.map((r) => r[i])).size !== n) bad.push(`${set.id}: row/col ${i} not a permutation`);
+      row.forEach((k, j) => {
+        const d = M.sub(g.ops[i].apply(p), g.ops[j].apply(p)).map(M.mod1);
+        if ((k === 0) !== (i === j)) bad.push(`${set.id} (${i},${j}): k=${k}`);
+        if (k === 0) return;
+        const f = h.families.find((ff) => ff.ops.includes(k));
+        const ok = f && g.pattersonOrbit(f.map.apply(p).map(M.mod1)).some((q) => q.every((x, c) => M.isInt(x - d[c], 1e-6)));
+        if (!ok) bad.push(`${set.id} (${i + 1}) − (${j + 1}) not in family of (${k + 1})`);
+      });
+    });
+  }));
+  check('Vector table: cells match their Harker families, group-table structure', !bad.length, bad.slice(0, 5).join('; '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);

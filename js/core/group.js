@@ -574,6 +574,19 @@
       return (this._pG = new SpaceGroup(this.info, setting));
     }
 
+    /**
+     * Vector table: for the positions of one centring set, the operation k
+     * (W_j⁻¹W_i ≡ W_k) that links position i to position j. The vector
+     * r_i − r_j is then Patterson-equivalent to x − W_k x, i.e. family of k.
+     */
+    vectorTable() {
+      if (this._vt) return this._vt;
+      return (this._vt = this.ops.map((a) => this.ops.map((b) => {
+        const k = b.inverse().compose(a);
+        return this.ops.findIndex((o) => this._sameCoset(o, k));
+      })));
+    }
+
     /** Linear parts of the Patterson group (±R of every operation). */
     _pattersonRotations() {
       if (this._pR) return this._pR;

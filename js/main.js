@@ -61,6 +61,7 @@
     st.openPosSets.clear();
     st.pkSel = null;
     st.secLevel = defaultLevel(st.group, st.view);
+    st.vtCell = null;
     const l0 = st.group.locate(st.atom);
     st.lastGeneral = l0 && l0.wyckoff.dof === 3 ? st.atom.slice() : SGX.print.START_ATOM.slice();
     st.refl.sel = null;
@@ -128,7 +129,7 @@
       // a grabbed peak: show its u, v, w instead of the site of the atom
       const q = g.peakAt(st.pkSel, st.atom);
       const f = g.harker().families[st.pkSel.fi];
-      $('#site-badge').innerHTML = `<b>peak (${st.pkSel.k + 1})</b> <span>${q.map((x, i) => `<i>${'uvw'[i]}</i> ${F.fmtNum(x)}`).join(' · ')} · ${PN.sectionHTML(f)}</span>`;
+      $('#site-badge').innerHTML = `<b>peak ${st.pkSel.k + 1}<sup>H</sup></b> <span>${q.map((x, i) => `<i>${'uvw'[i]}</i> ${F.fmtNum(x)}`).join(' · ')} · ${PN.sectionHTML(f)}</span>`;
       $('#site-badge').classList.remove('special');
     }
 
@@ -139,7 +140,7 @@
     const depthVal = pk ? st.group.peakAt(st.pkSel, st.atom)[v] : M.mod1(st.atom[v]);
     const fixed = pk && st.group.peakFixed(st.pkSel, v);
     $('#depth-label').innerHTML = pk
-      ? `peak (${st.pkSel.k + 1}): <i>${'uvw'[v]}</i>${fixed ? ' (fixed)' : ''}`
+      ? `peak ${st.pkSel.k + 1}<sup>H</sup>: <i>${'uvw'[v]}</i>${fixed ? ' (fixed)' : ''}`
       : st.patterson ? `atom A: <i>${'xyz'[v]}</i>` : `<i>${'xyz'[v]}</i> (depth)`;
     $('#depth').disabled = !!fixed;
     $('#stage-hint').textContent = st.patterson
@@ -271,7 +272,10 @@
         if (st.tab === 'pos') updatePositions();
         if (st.tab === 'patt') {
           const list = $('#patt-live');
-          if (list) { list.innerHTML = PN.harkerRowsHTML(st); updatePeakCard(); } else renderTab();
+          if (list) {
+            list.innerHTML = PN.harkerRowsHTML(st); updatePeakCard();
+            const vd = $('#vt-detail'); if (vd) vd.innerHTML = PN.vectorDetailHTML(st);
+          } else renderTab();
         }
         if (st.tab === 'refl') {
           // conditions list highlights the current special site; grid sizes and phasors follow the atom
@@ -319,7 +323,7 @@
     const card = $('#patt-peak');
     if (!card) return;
     const box = card.querySelector('.coords');
-    const key = st.pkSel ? PN.peakKey(st.pkSel) : null;
+    const key = st.pkSel ? PN.peakKey(st.pkSel) : '';
     if ((box ? box.dataset.key : null) !== key) { card.innerHTML = PN.peakCardHTML(st); return; }
     if (!st.pkSel) return;
     const q = st.group.peakAt(st.pkSel, st.atom);
@@ -521,6 +525,24 @@
         return;
       }
       const act = t.dataset.act;
+      if (act === 'vt-cell') {
+        // a cell of the vector table: write it out and select its peak (or the origin)
+        const i = +t.dataset.i, j = +t.dataset.j;
+        const same = st.vtCell && st.vtCell[0] === i && st.vtCell[1] === j;
+        st.vtCell = same ? null : [i, j];
+        st.pkSel = null; st.selOp = null; st.selCi = null;
+        if (!same) {
+          const k = st.group.vectorTable()[i][j];
+          if (k === 0) { st.selOp = 0; st.selCi = 0; }
+          else {
+            const f = st.group.harker().families.find((ff) => ff.ops.includes(k));
+            const hd = f && st.group.peakHandle(f.map.apply(st.atom).map(M.mod1), st.atom);
+            if (hd) { st.pkSel = hd; st.selOp = hd.k; st.selCi = 0; } else { st.selOp = k; st.selCi = 0; }
+          }
+        }
+        renderDiagram(); keepScroll(() => renderTab());
+        return;
+      }
       if (act === 'sel-peak') {
         // a row of the Harker list (or ✕): select that family's peak for atom A, or let go
         const fi = +t.dataset.fi;

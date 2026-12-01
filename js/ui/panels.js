@@ -11,6 +11,8 @@
 
 
   const swatch = (colour, n) => `<span class="op-badge" style="--c:${colour}">${n}</span>`;
+  // Harker vector family k (vectors x − W_k x): same colour as operation k, square badge with a raised H
+  const hswatch = (colour, n) => `<span class="op-badge h-badge" style="--c:${colour}">${n}<sup>H</sup></span>`;
 
   /** Readable name of an operation's geometric element. */
   function elementName(d) {
@@ -417,7 +419,51 @@
         <h3>Harker vectors</h3>
         <p class="note">Vector from image (<i>k</i>) to atom A, <b>u</b> = <b>x</b> − W<sub><i>k</i></sub><b>x</b>. All other pairs of images give copies of these under the Patterson symmetry. Peaks: copies in the cell × weight of each (number of atom pairs). On a special position the counts for atom A are shown after the arrow.</p>
         <ol class="hv-list" id="patt-live">${harkerRowsHTML(st)}</ol>
+      </section>
+      <section class="block">
+        <h3>Vector table</h3>
+        <p class="note">Every atom (position) minus every other${st.group.centringVectors.length > 1 ? ' (one centring set)' : ''}. Each cell is the Harker family <i>k</i><sup>H</sup> of the operation <i>k</i> that links the two atoms; O = origin. Mark: blue rectangle = lies on a Harker plane, green dot = on a Harker line. Tap a cell.</p>
+        ${vectorTableHTML(st)}
+        <p class="note vt-detail" id="vt-detail">${vectorDetailHTML(st)}</p>
       </section>`;
+  }
+
+  /**
+   * Difference table r_i − r_j of the positions (one centring set). Rows: the
+   * positions with number and triplet; columns: numbers only (same positions).
+   */
+  function vectorTableHTML(st) {
+    const g = st.group, col = st.colours, T = g.vectorTable(), h = g.harker();
+    const famOf = (k) => h.families.find((f) => f.ops.includes(k));
+    const selFam = st.selOp != null && st.selOp > 0 ? famOf(st.selOp) : null;
+    const cellSel = (k) => (st.selOp == null ? '' : (k === 0 ? st.selOp === 0 : selFam && selFam.ops.includes(k)) ? ' is-sel' : ' is-dim');
+    const cur = st.vtCell || [];
+    // heads: the atoms (positions), as neutral atom discs; colour in the table belongs to the Harker families
+    const atom = (n) => `<span class="vt-atom">${n}</span>`;
+    const head = `<tr><th></th>${g.ops.map((_, j) => `<th scope="col">${atom(j + 1)}</th>`).join('')}</tr>`;
+    const rows = g.ops.map((op, i) => `<tr><th scope="row">${atom(i + 1)}<span class="vt-trip">${F.fmtTriplet(op)}</span></th>` +
+      T[i].map((k, j) => {
+        const f = k > 0 ? famOf(k) : null;
+        const dot = f && f.kind !== 'general' ? `<span class="vt-dot ${f.kind}"></span>` : '';
+        const on = cur[0] === i && cur[1] === j ? ' is-cur' : '';
+        return `<td><button class="vt-cell${cellSel(k)}${on}${k === 0 ? ' vt-origin' : ''}" style="--c:${col[k]}" data-act="vt-cell" data-i="${i}" data-j="${j}" aria-label="atom ${i + 1} − atom ${j + 1}: ${k === 0 ? 'origin' : `Harker family ${k + 1}H`}">${k === 0 ? 'O' : `${k + 1}<sup>H</sup>`}${dot}</button></td>`;
+      }).join('') + '</tr>').join('');
+    return `<div class="vt-wrap"><table class="vt">${head}${rows}</table></div>`;
+  }
+
+  /** The tapped cell written out: symbolic vector and values for atom A. */
+  function vectorDetailHTML(st) {
+    const g = st.group;
+    if (!st.vtCell || st.vtCell[0] >= g.ops.length || st.vtCell[1] >= g.ops.length) return 'Tap a cell to see its vector.';
+    const [i, j] = st.vtCell;
+    const a = g.ops[i], b = g.ops[j];
+    const R = a.R.map((r, x) => r.map((v, y) => v - b.R[x][y]));
+    const d = new SGX.SymOp(R, a.t.map((v, x) => M.mod1(v - b.t[x])));
+    const k = g.vectorTable()[i][j];
+    const f = k > 0 ? g.harker().families.find((ff) => ff.ops.includes(k)) : null;
+    return `atom ${i + 1} − atom ${j + 1} = <span class="vt-vec">${F.fmtTriplet(d)}</span>` +
+      ` · <i>u</i>, <i>v</i>, <i>w</i>: ${vecHTML(d.apply(st.atom).map(M.mod1))}` +
+      ` · ${k === 0 ? 'origin' : `${hswatch(st.colours[k], k + 1)}${f && f.kind !== 'general' ? ` ${sectionHTML(f)}` : ''}`}`;
   }
 
   /**
@@ -429,8 +475,15 @@
     const g = st.group;
     const hd = st.pkSel;
     if (!hd) {
-      return `<h3>Selected peak</h3>
-        <p class="note">Tap a peak in the Patterson drawing, or a row in the list below, to set its coordinates here.</p>`;
+      // same rows as with a peak, greyed out, so the tab does not jump when a peak is picked or let go
+      const rows = [0, 1, 2].map((i) => `<label class="coord is-fixed">
+        <span>${UVW[i]}</span>
+        <input type="number" value="" placeholder="–" disabled>
+        <input type="range" min="0" max="1" step="0.005" list="quarters" value="0" disabled>
+      </label>`).join('');
+      return `<h3>Selected peak <button class="pk-close" disabled aria-hidden="true" style="visibility:hidden">✕</button></h3>
+        <div class="coords" data-key="">${rows}</div>
+        <p class="note" id="patt-peak-atom">No peak selected. Tap a peak in the drawing, a row of the Harker list or a cell of the vector table.</p>`;
     }
     const f = g.harker().families[hd.fi];
     const q = g.peakAt(hd, st.atom);
@@ -443,7 +496,7 @@
         <input type="range" min="0" max="1" step="0.005" list="quarters" data-act="pcoord" data-i="${i}" value="${q[i]}"${dis}>
       </label>`;
     }).join('');
-    return `<h3>Selected peak ${swatch(st.colours[hd.k], hd.k + 1)} <span class="pk-sec">${sectionHTML(f)}</span>
+    return `<h3>Selected peak ${hswatch(st.colours[hd.k], hd.k + 1)} <span class="pk-sec">${sectionHTML(f)}</span>
         <button class="pk-close" data-act="sel-peak" data-fi="-1" title="Let go of the peak">✕</button></h3>
       <div class="coords" data-key="${peakKey(hd)}">${inputs}</div>
       <p class="note" id="patt-peak-atom">${peakAtomHTML(st)}</p>`;
@@ -499,7 +552,7 @@
       const d = g.descr[f.oi];
       const sel = st.pkSel ? st.pkSel.fi === fi : st.selOp === f.oi && (st.selCi == null || st.selCi === 0);
       return `<li class="${sel ? 'is-sel' : ''}${special && !own.length ? ' merged' : ''}">
-        <button class="hv-op" data-act="sel-peak" data-fi="${fi}" aria-pressed="${sel}" title="Select this peak (drag it in the drawing or set u, v, w above)">${f.ops.map((k) => swatch(col[k], k + 1)).join('')}</button>
+        <button class="hv-op" data-act="sel-peak" data-fi="${fi}" aria-pressed="${sel}" title="Select this peak (drag it in the drawing or set u, v, w above)">${f.ops.map((k) => hswatch(col[k], k + 1)).join('')}</button>
         <span class="hv-vec">${F.fmtTriplet(f.map)}</span>
         <span class="hv-sec ${f.kind}">${sectionHTML(f)}</span>
         <span class="hv-w">${peaksCell(`${f.peaks} × ${f.weight}`, here)}</span>
@@ -528,6 +581,6 @@
     return head + fixedRows + rows + sumNote;
   }
 
-  SGX.panels = { pattersonHTML, harkerRowsHTML, peakCardHTML, peakKey, peakAtomHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
+  SGX.panels = { pattersonHTML, harkerRowsHTML, vectorDetailHTML, peakCardHTML, peakKey, peakAtomHTML, sectionHTML, causeChips, condLine, opSymbolHTML, opsHTML, positionsHTML, positionsLiveHTML, wyckoffRowsHTML, reflectionsHTML, reflectionDetailHTML, conditionsHTML, elementName, whereText };
 
 })(typeof window !== 'undefined' ? window : globalThis);

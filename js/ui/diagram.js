@@ -375,7 +375,7 @@
         if (onPlane) used.add('p-ring-plane');
         if (onLine) used.add('p-ring-line');
         const ttl = sp.list.map((x) => `${x.pos.map((v) => fmtDepth(v) || '0').join(', ')} · weight ${x.weight}` +
-          ([...x.fams].some((f) => f > 0) ? ` · from (${[...x.fams].filter((f) => f > 0).map((f) => f + 1).join(', ')})` : ' · origin/centring')).join('\n');
+          ([...x.fams].some((f) => f > 0) ? ` · family ${[...x.fams].filter((f) => f > 0).map((f) => f + 1 + 'H').join(', ')}` : ' · origin/centring')).join('\n');
         // the peak that can be grabbed: the heaviest one over this point (origin and centring peaks stay fixed)
         const grab = lattice ? null : sp.list.filter((x) => g.pattersonLatticePoint(x.pos) < 0)
           .reduce((m, x) => (!m || x.weight > m.weight ? x : m), null);
@@ -539,7 +539,7 @@
       const r = 3 + 13 * Math.sqrt(pk.weight / N);
       const picked = on && !lattice && opts.pkPos && pk.pos.every((v, i) => near1(v, opts.pkPos[i], 1e-5));
       const ttl = `${pk.pos.map((v) => fmtDepth(v) || '0').join(', ')} · weight ${pk.weight}` +
-        ([...pk.fams].some((f) => f > 0) ? ` · from (${[...pk.fams].filter((f) => f > 0).map((f) => f + 1).join(', ')})` : ' · origin/centring');
+        ([...pk.fams].some((f) => f > 0) ? ` · family ${[...pk.fams].filter((f) => f > 0).map((f) => f + 1 + 'H').join(', ')}` : ' · origin/centring');
       const h = M.mod1(pk.pos[axis]);
       edge([pk.pos[u]]).forEach((a) => edge([pk.pos[w]]).forEach((b) => {
         const [X, Y] = P(a, b);
@@ -977,7 +977,7 @@ Tap to go to this layer</title>` +
       const ring = (cls) => ps + `<g class="pk" style="--c:var(--op-2)"><circle class="pk-ring${cls}" cx="17" cy="12" r="9"/><circle cx="17" cy="12" r="5"/></g></svg>`;
       const all = [
         [true, ps + '<g class="pk pk-origin" style="--c:var(--text)"><circle cx="17" cy="12" r="8"/></g></svg>', 'Origin or centring peak'],
-        [true, ps + '<g class="pk" style="--c:var(--op-2)"><circle cx="11" cy="12" r="4"/></g><g class="pk" style="--c:var(--op-2)"><circle cx="25" cy="12" r="7"/></g></svg>', 'Peak (colour = operation k, area = weight)'],
+        [true, ps + '<g class="pk" style="--c:var(--op-2)"><circle cx="11" cy="12" r="4"/></g><g class="pk" style="--c:var(--op-2)"><circle cx="25" cy="12" r="7"/></g></svg>', 'Peak of Harker family <i>k</i><sup>H</sup> (colour of operation <i>k</i>, area = weight)'],
         ...(sec ? [
           [used.has('p-near'), ps + '<g class="pk" style="--c:var(--op-2);opacity:0.35"><circle cx="17" cy="12" r="7"/></g></svg>', 'Peak in a neighbouring layer (paler = farther; tap to go there)'],
           [used.has('p-sec-plane'), ps + '<rect class="cell-fill sec-harker" x="3" y="4" width="28" height="16" rx="2"/></svg>', 'This layer is a Harker plane'],

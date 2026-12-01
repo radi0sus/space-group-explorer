@@ -628,8 +628,9 @@ i.var { font-style: italic; }
   background: var(--surface); color: var(--text); font: inherit; font-size: 0.92rem; cursor: pointer;
   display: inline-flex; align-items: center; gap: 0.4rem;
 }
-.sec-btn::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--op-3); opacity: 0.6; }
-.sec-btn.line::before { background: var(--op-5); }
+/* same marks as in the vector table: blue rectangle = Harker plane, green dot = Harker line */
+.sec-btn::before { content: ""; width: 10px; height: 6px; border-radius: 1.5px; background: var(--op-3); }
+.sec-btn.line::before { width: 7px; height: 7px; border-radius: 50%; background: var(--op-5); }
 .sec-btn[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .sec-btn:hover { border-color: var(--focus); }
 .sec-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.25rem 0.5rem; margin: 0.15rem -0.5rem 0; border-radius: 10px; background: color-mix(in srgb, var(--op-3) 8%, transparent); }
@@ -651,3 +652,36 @@ i.var { font-style: italic; }
 
 /* symmetry elements of the Patterson group: quiet, under the peaks */
 .p-elements { opacity: 0.55; pointer-events: none; }
+
+/* vector table: every position minus every other, coloured by the linking operation */
+.vt-wrap { overflow-x: auto; margin: 0.4rem 0 0.2rem; }
+.vt { border-collapse: separate; border-spacing: 3px; font-size: 0.8rem; }
+.vt th { font-weight: 400; color: var(--muted); padding: 0 2px; }
+.vt th[scope="row"] { text-align: left; white-space: nowrap; padding-right: 0.4rem; }
+.vt th[scope="row"] .op-badge { margin-right: 0.35rem; }
+.vt-trip { font-family: var(--mono, ui-monospace, monospace); font-size: 0.74rem; color: var(--text); }
+.vt-cell {
+  position: relative; width: 40px; height: 34px; border-radius: 7px; border: 0; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 24%, var(--surface)); color: var(--text);
+  font: inherit; font-size: 0.82rem; font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.vt-cell.is-dim { opacity: 0.35; }
+.vt-cell.is-sel { box-shadow: inset 0 0 0 2px var(--c); }
+.vt-cell.is-cur { outline: 2px solid var(--text); outline-offset: 1px; }
+.vt-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--op-3); }
+.vt-dot.line { background: var(--op-5); }
+.vt-dot.plane { width: 10px; height: 6px; border-radius: 1.5px; top: 4px; }
+.vt-detail { min-height: 2.7em; }
+.vt-vec { font-family: var(--mono, ui-monospace, monospace); color: var(--text); }
+@media (max-width: 700px) { .vt-cell { width: 32px; height: 30px; } .vt-trip { font-size: 0.68rem; } }
+
+/* Harker family k^H: square badge with a raised H (operations and atoms stay round) */
+.op-badge.h-badge { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; width: auto; min-width: 28px; padding: 0 4px; }
+.op-badge.h-badge sup { align-self: flex-start; margin-top: 3px; line-height: 1; vertical-align: baseline; }
+.op-badge sup, .vt-cell sup, .site-badge sup, .depth-row sup { font-size: 0.62em; line-height: 0; margin-left: 1px; vertical-align: 0.55em; font-weight: 700; }
+.vt-atom {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid var(--muted); color: var(--text); font-size: 0.78rem; font-weight: 600; background: var(--surface);
+}
+.vt th[scope="row"] .vt-atom { margin-right: 0.35rem; }
+.vt-cell.vt-origin { font-weight: 500; color: var(--muted); }

@@ -68,7 +68,7 @@
           <span class="trip">${c.map((x) => M.fmtFrac(x)).join('<span class="comma">,</span>')}</span>
           <span class="hv-s">${i === 0 ? 'origin' : 'centring'}</span>
           <span class="hv-pw">1 × ${h.N}</span></div>`).join('')}${h.families.map((f) => `<div class="hv-item">
-          <span class="hv-n">${f.ops.map((k) => `<span class="op-badge" style="--c:${colours[k]}">${k + 1}</span>`).join('')}</span>
+          <span class="hv-n">${f.ops.map((k) => `<span class="op-badge h-badge" style="--c:${colours[k]}">${k + 1}<sup>H</sup></span>`).join('')}</span>
           <span class="trip">${F.fmtTriplet(f.map)}</span>
           <span class="hv-s">${SGX.panels.sectionHTML(f)}</span>
           <span class="hv-pw">${f.peaks} × ${f.weight}</span></div>`).join('')}</div>`;
