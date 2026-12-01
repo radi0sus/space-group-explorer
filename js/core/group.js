@@ -563,6 +563,17 @@
       return { symbol: `${L}mmm`, alt: L === 'A' || L === 'B' ? 'Cmmm' : null };
     }
 
+    /**
+     * The Patterson group as a space group of its own: the rotations ±R without
+     * translations, with the lattice centring. Used to draw its symmetry elements.
+     */
+    pattersonGroup() {
+      if (this._pG) return this._pG;
+      const gens = this._pattersonRotations().map((R) => new SymOp(R, [0, 0, 0]).toTriplet('plain'));
+      const setting = Object.assign({}, this.setting, { id: this.setting.id + '-patterson', generators: gens, wyckoff: [], conditions: undefined });
+      return (this._pG = new SpaceGroup(this.info, setting));
+    }
+
     /** Linear parts of the Patterson group (±R of every operation). */
     _pattersonRotations() {
       if (this._pR) return this._pR;

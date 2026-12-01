@@ -102,13 +102,16 @@
     const r = D.render({
       screen: { w: box.width, h: box.height },
       group: st.group, view: st.view, beta: st.beta, atom: st.atom,
-      showElements: st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
+      showElements: st.patterson ? st.pElements : st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
       patterson: st.patterson, secLevel: st.patterson && !st.secAll ? st.secLevel : null,
       pkSel: st.patterson ? st.pkSel : null, pkPos: st.pkSel ? st.group.peakAt(st.pkSel, st.atom) : null,
     });
     document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.mode === 'patterson') === st.patterson));
-    // the switches for symmetry elements, neighbours and symbolic atom heights do not apply to the Patterson map
-    ['#tg-elements', '#tg-nb', '#tg-symh'].forEach((id) => { $(id).disabled = st.patterson; $(id).closest('label').classList.toggle('is-off', st.patterson); });
+    // neighbours and symbolic atom heights do not apply to the Patterson map; Elements there shows
+    // the symmetry of the Patterson group and has its own setting (off by default)
+    $('#tg-elements').checked = st.patterson ? st.pElements : st.showElements;
+    $('#tg-elements').disabled = false; $('#tg-elements').closest('label').classList.remove('is-off');
+    ['#tg-nb', '#tg-symh'].forEach((id) => { $(id).disabled = st.patterson; $(id).closest('label').classList.toggle('is-off', st.patterson); });
     const svg = $('#diagram');
     svg.setAttribute('viewBox', r.viewBox);
     svg.innerHTML = r.svg;
@@ -462,7 +465,10 @@
       st.view = +b.dataset.view;
       renderDiagram();
     });
-    $('#tg-elements').addEventListener('change', (ev) => { st.showElements = ev.target.checked; renderDiagram(); });
+    $('#tg-elements').addEventListener('change', (ev) => {
+      if (st.patterson) { st.pElements = ev.target.checked; store.set('pElements', st.pElements); } else st.showElements = ev.target.checked;
+      renderDiagram();
+    });
     $('#tg-snap').addEventListener('change', (ev) => { st.snap = ev.target.checked; });
     $('#tg-nb').addEventListener('change', (ev) => { st.neighbours = ev.target.checked; renderDiagram(); });
     // legend folds away (closed by default on landscape screens, where height is short)
@@ -692,6 +698,7 @@
   st.tab = store.get('tab', 'ops');
   st.patterson = store.get('patterson', false) === true;
   st.secAll = store.get('secAll', true) !== false;
+  st.pElements = store.get('pElements', false) === true;
   if (!['ops', 'pos', 'refl', 'patt'].includes(st.tab)) st.tab = 'ops';
   initEvents();
   initDiagramDrag();

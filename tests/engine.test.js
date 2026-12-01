@@ -261,5 +261,29 @@ check('parse SHELX-style terms', p.toTriplet('ascii') === 'y+1/2,-x,z-1/4', p.to
   check('Harker sections: layers recognised, all N² vectors found layer by layer', !bad.length, bad.slice(0, 5).join('; '));
 }
 
+// Patterson group: centrosymmetric, no screw axes or glide planes, and its
+// elements can be drawn in every view, as projection and as section
+{
+  const D = SGX.diagram, G = SGX.geometry;
+  const bad = [];
+  SGX.data.catalogue.filter((i) => i.available).forEach((info) => info.settings.forEach((set) => {
+    const g = new SGX.SpaceGroup(info, set);
+    const pg = g.pattersonGroup();
+    if (!pg.centrosymmetric) bad.push(`${set.id}: not centrosymmetric`);
+    if (pg.ops.length !== g._pattersonRotations().length) bad.push(`${set.id}: order`);
+    // screws and glides arise only from a centring (as in C2/m), never in a P lattice
+    if (set.centring === 'P' && pg.elementsInCell().some((e) => e.d.kind === 'screw' || e.d.kind === 'glide')) bad.push(`${set.id}: screw/glide`);
+    [0, 1, 2].forEach((view) => {
+      try {
+        const p = [0.1372, 0.2913, 0.4187];
+        const r1 = D.render({ group: g, view, beta: 104, atom: p, patterson: true, showElements: true });
+        const r2 = D.render({ group: g, view, beta: 104, atom: p, patterson: true, showElements: true, secLevel: 0.5 });
+        if (!r1.used.has('p-els') || !r2.used.has('p-els')) bad.push(`${set.id} view ${view}: no elements`);
+      } catch (e) { bad.push(`${set.id} view ${view}: ${e.message}`); }
+    });
+  }));
+  check('Patterson group: centrosymmetric, symmorphic, elements drawn in all views', !bad.length, bad.slice(0, 5).join('; '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);

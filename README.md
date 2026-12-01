@@ -10,7 +10,7 @@ Runs offline: open `index.html` in a browser.
 - **Reflections** – general and special conditions, reciprocal-lattice layers and a phasor diagram for any reflection.
 - **Patterson** – Patterson symmetry, Harker planes and lines, all vectors with their weights, live for the current atom (also on special positions).
   Switch the diagram to *Patterson* to see the peaks and Harker sections in the cell. Drag a Harker peak and the atom follows; the slider sets the height of the selected peak.
-  Switch off *All layers* to see one Harker section instead: a second slider picks the layer along the view, buttons jump to the Harker planes; peaks in the layer can be dragged.
+  *Elements* there shows the symmetry elements of the Patterson group. Switch off *All layers* to see one Harker section instead: a second slider picks the layer along the view, buttons jump to the Harker planes; peaks in the layer can be dragged.
 - Light and dark theme, works on tablet and phone, printable A4 sheet.
 
 ## Tests

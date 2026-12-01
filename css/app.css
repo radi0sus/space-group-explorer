@@ -648,3 +648,6 @@ i.var { font-style: italic; }
   .chk { font-size: 0.86rem; gap: 0.35rem; }
   .hint { min-height: 1.35em; }
 }
+
+/* symmetry elements of the Patterson group: quiet, under the peaks */
+.p-elements { opacity: 0.55; pointer-events: none; }

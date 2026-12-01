@@ -110,16 +110,27 @@
     if (opts.patterson) {
       // drawing units per screen pixel: touch targets keep a usable size on screen
       opts.px = opts.screen && opts.screen.w > 0 && opts.screen.h > 0 ? Math.max(fr.width / opts.screen.w, fr.height / opts.screen.h) : 1;
-      // Patterson map instead of the structure: Harker sections, peaks, a faint atom 1 to drag
+      // Patterson map instead of the structure: Harker sections, peaks, a faint atom 1 to drag.
+      // Optional: the symmetry elements of the Patterson group (not of the space group), in grey.
+      let pEls = null;
+      if (opts.showElements) {
+        const pg = g.pattersonGroup();
+        pEls = elementSymbols(pg, fr, Object.assign({}, opts, { selOp: null, selCi: null }), pg.ops.map(() => 'var(--muted)'));
+      }
+      const elSvg = pEls ? `<g class="p-elements">${pEls.join('')}</g>` : '';
+      const elUsed = pEls ? [...pEls.used, 'p-els'] : [];
       if (opts.secLevel != null) {
         // one layer only (Harker section) instead of the projection
-        const sc = section({ group: g, axis: view, level: opts.secLevel, atom: opts.atom, colours, beta: opts.beta, selOp: opts.selOp, pkPos: opts.pkPos, px: opts.px });
+        const sc = section({ group: g, axis: view, level: opts.secLevel, atom: opts.atom, colours, beta: opts.beta, selOp: opts.selOp, pkPos: opts.pkPos, px: opts.px,
+          under: elSvg, underLabels: pEls ? pEls.labels : [] });
+        elUsed.forEach((k) => sc.used.add(k));
         return { viewBox: `0 0 ${fr.width.toFixed(0)} ${fr.height.toFixed(0)}`, svg: sc.svg, frame: fr, used: sc.used, sec: sc };
       }
       const pl = pattersonLayer(g, fr, opts, colours);
+      elUsed.forEach((k) => pl.used.add(k));
       return {
         viewBox: `0 0 ${fr.width.toFixed(0)} ${fr.height.toFixed(0)}`,
-        svg: parts.join('') + pl.svg + placeLabels(pl.labels, pl.discs),
+        svg: parts.join('') + elSvg + pl.svg + placeLabels([...pl.labels, ...(pEls ? pEls.labels : [])], pl.discs),
         frame: fr,
         used: pl.used,
       };
@@ -506,6 +517,7 @@
     parts.push(lab(1, 0, UVW[u], 12, 22), lab(0, 1, UVW[w], -26, -10));
     const o = P(0, 0);
     parts.push(`<text class="origin-label" x="${(o[0] - 18).toFixed(1)}" y="${(o[1] + 22).toFixed(1)}">0</text>`);
+    if (opts.under) parts.push(opts.under);
     parts.push(...bands);
 
     // peaks in and near the layer
@@ -560,7 +572,7 @@ Tap to go to this layer</title>` +
     // big peaks first, so small ones on top stay visible
     full.sort((p, q) => q.r - p.r);
     parts.push(...pale, ...full.map((x) => x.svg));
-    parts.push(placeLabels(labels, discs));
+    parts.push(placeLabels([...labels, ...(opts.underLabels || [])], discs));
     const ghost = atomGhost(fr, opts.atom, opts.px);
     if (ghost) { parts.push(ghost); used.add('p-atom'); }
     if (onPlane) used.add('p-sec-plane');
@@ -976,6 +988,8 @@ Tap to go to this layer</title>` +
         ...(sec ? [] : [[used.has('p-ring-line'), ring(' line'), 'Peak on a Harker line']]),
         [used.has('p-atom'), ps + '<g class="atom p-atom" style="--c:var(--text)"><circle class="body" cx="17" cy="12" r="8"/><text class="atom-no small" x="17" y="15">A</text></g></svg>', 'Atom A (drag it to move the peaks)'],
       ];
+      // symmetry elements of the Patterson group, when switched on
+      if (used.has('p-els')) list.forEach(([k, draw, t]) => { if (used.has(k)) all.push([true, draw(), t]); });
       return all.map(([on, g, t]) => `<span class="lg-item${on ? '' : ' lg-off'}">${g}<span>${t}</span></span>`).join('');
     }
     list.forEach(([k, draw, t]) => { if (used.has(k)) items.push([draw(), t]); });
