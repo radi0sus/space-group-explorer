@@ -107,8 +107,8 @@
       pkSel: st.patterson ? st.pkSel : null, pkPos: st.pkSel ? st.group.peakAt(st.pkSel, st.atom) : null,
     });
     document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.mode === 'patterson') === st.patterson));
-    // the switches for symmetry elements and neighbours do not apply to the Patterson map
-    ['#tg-elements', '#tg-nb'].forEach((id) => { $(id).disabled = st.patterson; $(id).closest('label').classList.toggle('is-off', st.patterson); });
+    // the switches for symmetry elements, neighbours and symbolic atom heights do not apply to the Patterson map
+    ['#tg-elements', '#tg-nb', '#tg-symh'].forEach((id) => { $(id).disabled = st.patterson; $(id).closest('label').classList.toggle('is-off', st.patterson); });
     const svg = $('#diagram');
     svg.setAttribute('viewBox', r.viewBox);
     svg.innerHTML = r.svg;
