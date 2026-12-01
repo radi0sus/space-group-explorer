@@ -98,7 +98,9 @@
   }
 
   function renderDiagram() {
+    const box = $('#diagram').getBoundingClientRect();
     const r = D.render({
+      screen: { w: box.width, h: box.height },
       group: st.group, view: st.view, beta: st.beta, atom: st.atom,
       showElements: st.showElements, selOp: st.selOp, selCi: st.selCi, colours: st.colours, symbolicHeights: st.symbolicHeights, neighbours: st.neighbours,
       patterson: st.patterson, secLevel: st.patterson && !st.secAll ? st.secLevel : null,
@@ -138,7 +140,7 @@
       : st.patterson ? `atom A: <i>${'xyz'[v]}</i>` : `<i>${'xyz'[v]}</i> (depth)`;
     $('#depth').disabled = !!fixed;
     $('#stage-hint').textContent = st.patterson
-      ? 'Drag atom A or a peak; the slider moves the selected one. Tap empty space to let go of a peak.'
+      ? 'Drag atom A or a peak, or tap the cell to move A there. With a peak selected, a tap lets go of it.'
       : 'Drag any atom, or tap the cell to move it there.';
     $('#depth').value = depthVal;
     $('#depth-out').textContent = F.fmtNum(depthVal);
@@ -165,8 +167,8 @@
       `<button class="sec-btn ${l.kind}" data-axis="${l.axis}" data-level="${l.level}" aria-pressed="${l.axis === v && same(l.level, st.secLevel)}" title="${l.kind === 'plane' ? 'Harker plane' : 'Layer with a Harker line'}"><i>${UVW[l.axis]}</i> = ${M.fmtFrac(l.level)}</button>`).join('');
     if (sec) {
       const n = sec.inLayer;
-      $('#stage-hint').textContent = (n ? `${n} peak${n > 1 ? 's' : ''} in this layer (${sec.weightIn} of ${sec.total} vectors). ` : 'No peaks in this layer. ') +
-        'Drag atom A or a peak; tap empty space to let go of a peak.';
+      $('#stage-hint').textContent = (n ? `${n} peak${n > 1 ? 's' : ''} in this layer (${sec.weightIn} of ${sec.total} vectors).` : 'No peaks in this layer.') +
+        ' Pale peaks: tap to go to their layer.';
     }
   }
 
@@ -410,18 +412,19 @@
         return;
       }
       const a = ev.target.closest('.atom:not(.ghost)');
-      if (st.patterson && !a) {
+      if (st.patterson && !a && st.pkSel) {
         // empty space in the Patterson view: let go of the peak, do not move the atom
-        if (st.pkSel) { st.pkSel = null; st.selOp = null; st.selCi = null; renderDiagram(); renderTab(); }
+        st.pkSel = null; st.selOp = null; st.selCi = null; renderDiagram(); renderTab();
         return;
       }
+      // otherwise (no peak selected) a tap moves atom A there, as in the atom view
       if (st.pkSel) { st.pkSel = null; st.selOp = null; st.selCi = null; }
       if (a) {
         const oi = +a.dataset.oi, ci = +a.dataset.ci;
         const entry = st.group.allOps.find((e) => e.oi === oi && e.ci === ci);
         drag = { oi, ci, du: +a.dataset.du, dw: +a.dataset.dw, depthImg: entry.op.apply(st.atom).map(M.mod1) };
       } else {
-        // tap on empty cell: move atom 1 there (keeping its depth)
+        // tap on empty cell: move atom 1 / A there (keeping its depth)
         drag = { oi: 0, ci: 0, du: 0, dw: 0, depthImg: st.atom.slice() };
         const { x, y } = svgPoint(ev);
         const [f1, f2] = st.frame.toFrac(x, y);
@@ -462,6 +465,13 @@
     $('#tg-elements').addEventListener('change', (ev) => { st.showElements = ev.target.checked; renderDiagram(); });
     $('#tg-snap').addEventListener('change', (ev) => { st.snap = ev.target.checked; });
     $('#tg-nb').addEventListener('change', (ev) => { st.neighbours = ev.target.checked; renderDiagram(); });
+    // legend folds away (closed by default on landscape screens, where height is short)
+    const lg = $('#legend-box');
+    lg.open = store.get('legendOpen', !matchMedia('(orientation: landscape) and (min-width: 1024px)').matches) !== false;
+    lg.addEventListener('toggle', () => { store.set('legendOpen', lg.open); renderDiagram(); });
+    // atom A and the touch areas of the peaks keep their size on screen
+    let rs = 0;
+    window.addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(renderDiagram); });
     $('#tg-all').addEventListener('change', (ev) => { st.secAll = ev.target.checked; store.set('secAll', st.secAll); renderDiagram(); });
     $('#sec-level').addEventListener('input', (ev) => { st.secLevel = sliderSnap(+ev.target.value); renderDiagram(); });
     $('#sec-btns').addEventListener('click', (ev) => {

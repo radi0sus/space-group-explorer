@@ -108,10 +108,12 @@
     let elementLabels = [];
     let cornerBox = null; // symbol for planes parallel to the drawing
     if (opts.patterson) {
+      // drawing units per screen pixel: touch targets keep a usable size on screen
+      opts.px = opts.screen && opts.screen.w > 0 && opts.screen.h > 0 ? Math.max(fr.width / opts.screen.w, fr.height / opts.screen.h) : 1;
       // Patterson map instead of the structure: Harker sections, peaks, a faint atom 1 to drag
       if (opts.secLevel != null) {
         // one layer only (Harker section) instead of the projection
-        const sc = section({ group: g, axis: view, level: opts.secLevel, atom: opts.atom, colours, beta: opts.beta, selOp: opts.selOp, pkPos: opts.pkPos });
+        const sc = section({ group: g, axis: view, level: opts.secLevel, atom: opts.atom, colours, beta: opts.beta, selOp: opts.selOp, pkPos: opts.pkPos, px: opts.px });
         return { viewBox: `0 0 ${fr.width.toFixed(0)} ${fr.height.toFixed(0)}`, svg: sc.svg, frame: fr, used: sc.used, sec: sc };
       }
       const pl = pattersonLayer(g, fr, opts, colours);
@@ -369,7 +371,7 @@
         const picked = opts.pkSel && grab && sp.list.some((x) => x.pos.every((v, i) => Math.abs(M.mod1(v - opts.pkPos[i] + 0.5) - 0.5) < 1e-5));
         const data = grab ? ` data-pos="${grab.pos.map((v) => v.toFixed(6)).join(',')}" data-a="${sp.a}" data-b="${sp.b}"` : '';
         out.push(`<g class="pk${cls}${grab ? ' pk-grab' : ''}${picked ? ' is-picked' : ''}"${data} style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
-          (grab ? `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${Math.max(r + 4, 15).toFixed(1)}"/>` : '') +
+          (grab ? `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${Math.max(r + 4, 15, 18 * (opts.px || 1)).toFixed(1)}"/>` : '') +
           (picked ? `<circle class="pk-pick" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 11).toFixed(1)}"/>` : '') +
           (onLine ? `<circle class="pk-ring line" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + (onPlane ? 7.5 : 4)).toFixed(1)}"/>` : '') +
           (onPlane ? `<circle class="pk-ring" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 4).toFixed(1)}"/>` : '') +
@@ -384,7 +386,7 @@
       });
     used.add('p-peak');
 
-    const atom = atomGhost(fr, opts.atom);
+    const atom = atomGhost(fr, opts.atom, opts.px);
     if (atom) used.add('p-atom');
     const [Ox, Oy] = P(0, 0);
     const noteSvg = notes.map((n, i) => `<text class="p-note${n.cls}" x="${(Ox - 40).toFixed(1)}" y="${(Oy + 52 + 16 * i).toFixed(1)}">${F.esc(n.text)}</text>`).join('');
@@ -392,13 +394,18 @@
   }
 
   // faint atom A (the structure's one atom) that can still be dragged
-  function atomGhost(fr, p) {
+  // px = drawing units per screen pixel: on a small drawing atom A is scaled up so it
+  // stays at least 24 px wide on screen, with a touch area of about 56 px
+  function atomGhost(fr, p, px = 1) {
     if (!p) return '';
     const [X, Y] = fr.toXY(M.mod1(p[fr.u]), M.mod1(p[fr.w]));
+    const k = Math.max(1, (12 * px) / 9);
+    const hit = Math.max(22, 28 * px) / k;
     return `<g class="atom p-atom" data-oi="0" data-ci="0" data-du="0" data-dw="0" style="--c:var(--text)"><title>Atom A (drag to move the peaks)</title>` +
-      `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="22"/>` +
-      `<circle class="body" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="9"/>` +
-      `<text class="atom-no small" x="${X.toFixed(1)}" y="${(Y + 3.5).toFixed(1)}">A</text></g>`;
+      `<g transform="translate(${X.toFixed(1)} ${Y.toFixed(1)}) scale(${k.toFixed(3)})">` +
+      `<circle class="hit" cx="0" cy="0" r="${hit.toFixed(1)}"/>` +
+      `<circle class="body" cx="0" cy="0" r="9"/>` +
+      `<text class="atom-no small" x="0" y="3.5">A</text></g></g>`;
   }
 
   // ------------------------------------------------------------------
@@ -545,7 +552,7 @@ Tap to go to this layer</title>` +
         const cls = lattice ? ' pk-origin' : selOn ? (sel ? ' is-sel' : ' is-dim') : '';
         const data = lattice ? '' : ` data-pos="${pk.pos.map((v) => v.toFixed(6)).join(',')}" data-a="${a}" data-b="${b}"`;
         full.push({ r, svg: `<g class="pk${cls}${lattice ? '' : ' pk-grab'}${picked ? ' is-picked' : ''}"${data} style="--c:${lattice ? 'var(--text)' : colours[k]}"><title>${F.esc(ttl)}</title>` +
-          (lattice ? '' : `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${Math.max(r + 4, 15).toFixed(1)}"/>`) +
+          (lattice ? '' : `<circle class="hit" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${Math.max(r + 4, 15, 18 * (opts.px || 1)).toFixed(1)}"/>`) +
           (picked ? `<circle class="pk-pick" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(r + 11).toFixed(1)}"/>` : '') +
           `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${r.toFixed(1)}"/></g>` });
       }));
@@ -554,7 +561,7 @@ Tap to go to this layer</title>` +
     full.sort((p, q) => q.r - p.r);
     parts.push(...pale, ...full.map((x) => x.svg));
     parts.push(placeLabels(labels, discs));
-    const ghost = atomGhost(fr, opts.atom);
+    const ghost = atomGhost(fr, opts.atom, opts.px);
     if (ghost) { parts.push(ghost); used.add('p-atom'); }
     if (onPlane) used.add('p-sec-plane');
 
